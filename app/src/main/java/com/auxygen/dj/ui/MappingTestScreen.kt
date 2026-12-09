@@ -56,6 +56,16 @@ class MappingTestViewModel(app: Application) : AndroidViewModel(app) {
     )
 
     private val store = app.app.mappings
+
+    /** Turn every learned LED (buttons and lights-only) on or off, to check the addresses. */
+    fun allLeds(on: Boolean) = viewModelScope.launch {
+        for (c in store.mapping.value.controls) {
+            val l = c.led ?: continue
+            val status = (if (l.msg == "note") 0x90 else 0xB0) or (l.channel - 1)
+            com.auxygen.dj.engine.EngineBridge.midiSend(status, l.number, if (on) l.on else l.off)
+            delay(3)
+        }
+    }
     private val _state = MutableStateFlow(UiState())
     val state: StateFlow<UiState> = _state
 
@@ -96,44 +106,61 @@ fun MappingTestScreen(vm: MappingTestViewModel) {
         Text("No mapping yet. Do the MIDI learn tab first.", modifier = Modifier.padding(16.dp))
         return
     }
+    // Laid out like the hardware: deck 1 on the left, mixer in the middle, deck 2 on the right.
+    val indexed = s.mapping.controls.withIndex().filter { !it.value.isLedOnly }
     Row(Modifier.fillMaxSize()) {
-        LazyVerticalGrid(
-            columns = GridCells.Adaptive(118.dp),
-            modifier = Modifier.weight(1.6f).fillMaxHeight(),
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
-        ) {
-            items(s.mapping.controls.withIndex().toList(), key = { it.value.id }) { (i, c) ->
-                val l = s.live[i]
-                val hot = l != null && now - l.at < 350
-                Column(
-                    Modifier.background(
-                        if (hot) MaterialTheme.colorScheme.primary.copy(alpha = 0.55f) else MaterialTheme.colorScheme.surfaceVariant,
-                        RoundedCornerShape(6.dp),
-                    ).padding(5.dp)
-                ) {
-                    Text(c.name, fontSize = 10.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, lineHeight = 12.sp)
-                    val v = l?.value
-                    when {
-                        c.behaviour.startsWith("relative") -> Text("Σ ${l?.accum ?: 0}", fontFamily = FontFamily.Monospace, fontSize = 11.sp)
-                        c.behaviour == "button" -> Text(if ((v ?: 0) > 0) "● down" else "○", fontSize = 11.sp)
-                        else -> {
-                            val frac = (v ?: 0).toFloat() / c.maxValue.coerceAtLeast(1)
-                            Box(Modifier.fillMaxWidth().height(6.dp).background(Color(0xFF333333))) {
-                                Box(Modifier.fillMaxWidth(frac.coerceIn(0f, 1f)).height(6.dp).background(Color(0xFF4FC3F7)))
-                            }
-                            Text("${v ?: "–"}", fontFamily = FontFamily.Monospace, fontSize = 10.sp)
-                        }
-                    }
-                }
+        listOf("deckA" to "Deck 1", "mixer" to "Mixer", "deckB" to "Deck 2").forEach { (section, title) ->
+            Column(Modifier.weight(if (section == "mixer") 0.8f else 1f).fillMaxHeight().padding(end = 6.dp)) {
+                Text(title, fontSize = 12.sp, color = MaterialTheme.colorScheme.secondary)
+                ControlGrid(indexed.filter { it.value.id.startsWith(section) }, s, now)
             }
         }
         Spacer(Modifier.width(10.dp))
-        Column(Modifier.weight(1f).fillMaxHeight()) {
+        Column(Modifier.weight(0.8f).fillMaxHeight()) {
             Text("Unmapped messages: ${s.unmapped}", color = if (s.unmapped > 0) Color(0xFFFFB300) else Color.Unspecified, fontSize = 12.sp)
+            val leds = s.mapping.controls.count { it.led != null }
+            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                androidx.compose.material3.OutlinedButton(onClick = { vm.allLeds(true) }) { Text("$leds LEDs on", fontSize = 11.sp) }
+                androidx.compose.material3.OutlinedButton(onClick = { vm.allLeds(false) }) { Text("off", fontSize = 11.sp) }
+            }
             LazyColumn(Modifier.fillMaxSize().background(Color(0xFF111111)).padding(4.dp), reverseLayout = true) {
                 items(s.recent.asReversed()) {
                     Text(it, fontFamily = FontFamily.Monospace, fontSize = 11.sp, color = if (it.startsWith("UNMAPPED")) Color(0xFFFFB300) else Color(0xFFB2FF59))
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ControlGrid(items: List<IndexedValue<com.auxygen.dj.midi.MappedControl>>, s: MappingTestViewModel.UiState, now: Long) {
+    LazyVerticalGrid(
+        columns = GridCells.Adaptive(92.dp),
+        modifier = Modifier.fillMaxSize(),
+        horizontalArrangement = Arrangement.spacedBy(3.dp),
+        verticalArrangement = Arrangement.spacedBy(3.dp),
+    ) {
+        items(items, key = { it.value.id }) { (i, c) ->
+            val l = s.live[i]
+            val hot = l != null && now - l.at < 350
+            Column(
+                Modifier.background(
+                    if (hot) MaterialTheme.colorScheme.primary.copy(alpha = 0.55f) else MaterialTheme.colorScheme.surfaceVariant,
+                    RoundedCornerShape(6.dp),
+                ).padding(4.dp)
+            ) {
+                Text(c.name.removePrefix("Deck 1 ").removePrefix("Deck 2 "), fontSize = 10.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, lineHeight = 12.sp)
+                val v = l?.value
+                when {
+                    c.behaviour.startsWith("relative") -> Text("Σ ${l?.accum ?: 0}", fontFamily = FontFamily.Monospace, fontSize = 11.sp)
+                    c.behaviour == "button" -> Text(if ((v ?: 0) > 0) "● down" else "○", fontSize = 11.sp)
+                    else -> {
+                        val frac = (v ?: 0).toFloat() / c.maxValue.coerceAtLeast(1)
+                        Box(Modifier.fillMaxWidth().height(5.dp).background(Color(0xFF333333))) {
+                            Box(Modifier.fillMaxWidth(frac.coerceIn(0f, 1f)).height(5.dp).background(Color(0xFF4FC3F7)))
+                        }
+                        Text("${v ?: "–"}", fontFamily = FontFamily.Monospace, fontSize = 10.sp)
+                    }
                 }
             }
         }
