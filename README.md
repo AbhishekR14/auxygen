@@ -1,1 +1,41 @@
 # auxygen
+
+A personal Android DJ app for the **Hercules DJControl Inpulse 200 MK2** on a Pixel phone.
+The full build plan is in [docs/INPULSE_DJ_PLAN.md](docs/INPULSE_DJ_PLAN.md).
+
+**Status: Phase 0 (feasibility check).** The app is just a diagnostics screen for now.
+
+## Build
+
+You need JDK 17+ and the Android SDK with:
+- platform `android-37.2`
+- build-tools `37.0.0`
+- NDK `29.0.14206865`
+- CMake `3.31.6`
+
+```sh
+echo "sdk.dir=/path/to/Android/sdk" > local.properties
+./gradlew assembleDebug        # → app/build/outputs/apk/debug/app-debug.apk
+```
+
+## Install over wireless ADB
+
+The controller uses the phone's only USB-C port, so deploy over Wi-Fi:
+
+1. On the phone: **Settings → System → Developer options → Wireless debugging → on**.
+2. Tap **Pair device with pairing code** and run
+   `adb pair <ip>:<pairing-port>`. Enter the 6-digit code.
+3. Back on the main Wireless debugging screen, note the **IP address & port** and run
+   `adb connect <ip>:<port>`.
+4. Run `./gradlew installDebug`, or `adb install -r app/build/outputs/apk/debug/app-debug.apk`.
+5. Plug the controller in and open **Auxygen**.
+
+## Host-side tests
+
+```sh
+g++ -std=c++17 -I app/src/main/cpp app/src/test/cpp/midi_parser_test.cpp -o /tmp/midi_test && /tmp/midi_test
+```
+
+## Phase 0 test procedure
+
+See "Phase 0: what to test" in [docs/PHASE0_TESTING.md](docs/PHASE0_TESTING.md).
