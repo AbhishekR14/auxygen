@@ -1,6 +1,7 @@
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
+    alias(libs.plugins.ksp)
 }
 
 android {
@@ -14,8 +15,8 @@ android {
         applicationId = "com.auxygen.dj"
         minSdk = 34
         targetSdk = 37
-        versionCode = 1
-        versionName = "0.1.0-phase0"
+        versionCode = 2
+        versionName = "0.2.0-phase1"
 
         ndk {
             // Pixel phones are arm64 only. Add x86_64 here if you ever want the emulator.
@@ -67,4 +68,10 @@ dependencies {
     implementation(libs.compose.ui.tooling.preview)
     debugImplementation(libs.compose.ui.tooling)
     implementation(libs.oboe)
+    implementation(libs.room.runtime)
+    implementation(libs.room.ktx)
+    ksp(libs.room.compiler)
+    testImplementation(libs.junit)
+    // android.jar stubs org.json; the real one is needed for JVM unit tests.
+    testImplementation(libs.org.json)
 }
