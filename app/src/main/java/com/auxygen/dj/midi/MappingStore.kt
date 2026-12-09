@@ -1,0 +1,52 @@
+package com.auxygen.dj.midi
+
+import android.content.Context
+import com.auxygen.dj.DiagLog
+import com.auxygen.dj.engine.EngineBridge
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import java.io.File
+
+/**
+ * Loads/saves inpulse200mk2.json. The copy you learn on the phone (files dir) wins over the
+ * one bundled in assets. Every change is pushed to the native resolver immediately.
+ */
+class MappingStore(private val context: Context) {
+    private val file = File(context.filesDir, "mappings/$FILE_NAME")
+    private val _mapping = MutableStateFlow(ControllerMapping())
+    val mapping: StateFlow<ControllerMapping> = _mapping
+
+    /** Where the current mapping came from: "learned", "bundled" or "none". */
+    var source: String = "none"
+        private set
+
+    fun load() {
+        val text = when {
+            file.exists() -> { source = "learned"; file.readText() }
+            else -> runCatching { context.assets.open("mappings/$FILE_NAME").bufferedReader().readText() }
+                .getOrNull()?.also { source = "bundled" }
+        }
+        val m = text?.let { runCatching { ControllerMapping.fromJson(it) }.onFailure { e -> DiagLog.log("Mapping JSON invalid: ${e.message}") }.getOrNull() }
+        set(m ?: ControllerMapping(), persist = false)
+        DiagLog.log("Mapping loaded ($source): ${_mapping.value.controls.size} controls")
+    }
+
+    fun set(m: ControllerMapping, persist: Boolean = true) {
+        _mapping.value = m
+        EngineBridge.mappingLoad(m.toFlat())
+        if (persist) {
+            file.parentFile?.mkdirs()
+            file.writeText(m.toJson())
+            source = "learned"
+        }
+    }
+
+    fun reset() {
+        file.delete()
+        load()
+    }
+
+    companion object {
+        const val FILE_NAME = "inpulse200mk2.json"
+    }
+}
