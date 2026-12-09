@@ -3,7 +3,7 @@
 A personal Android DJ app for the **Hercules DJControl Inpulse 200 MK2** on a Pixel phone.
 The full build plan is in [docs/INPULSE_DJ_PLAN.md](docs/INPULSE_DJ_PLAN.md).
 
-**Status: Phase 0 (feasibility check).** The app is just a diagnostics screen for now.
+**Status: Phase 1 (MIDI mapping), plus the output picker and the music library.** Long-press the title for diagnostics.
 
 ## Build
 
@@ -30,12 +30,14 @@ The controller uses the phone's only USB-C port, so deploy over Wi-Fi:
 4. Run `./gradlew installDebug`, or `adb install -r app/build/outputs/apk/debug/app-debug.apk`.
 5. Plug the controller in and open **Auxygen**.
 
-## Host-side tests
+## Tests
 
 ```sh
-g++ -std=c++17 -I app/src/main/cpp app/src/test/cpp/midi_parser_test.cpp -o /tmp/midi_test && /tmp/midi_test
+./scripts/host_tests.sh           # native MIDI parser + mapping resolver (g++)
+./gradlew testDebugUnitTest       # Kotlin unit tests (MIDI learn detection, mapping table)
 ```
 
-## Phase 0 test procedure
+## Test procedures on the phone
 
-See "Phase 0: what to test" in [docs/PHASE0_TESTING.md](docs/PHASE0_TESTING.md).
+- Phase 0: [docs/PHASE0_TESTING.md](docs/PHASE0_TESTING.md)
+- Phase 1, output picker and library: [docs/PHASE1_TESTING.md](docs/PHASE1_TESTING.md)

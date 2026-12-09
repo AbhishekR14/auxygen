@@ -14,6 +14,27 @@ You are building a personal Android DJ app. It controls two decks from a **Hercu
 - The phone has no headphone jack, and the controller will take the only USB-C port. So **all deploys use wireless ADB** (`adb pair` / `adb connect`), never a cable.
 - Music source: **local audio files only** (MP3/AAC/FLAC/WAV). Don't integrate any streaming service.
 
+### 0.1 Learned on the real phone (Phase 0 report, 2026-12)
+
+These came from the device and override anything above that disagrees.
+
+- **The Inpulse sound card runs at 44.1 kHz only.** It offers 4 channels, FLOAT and PCM24, index mask `0xF` and position mask `0xCC` (quad).
+  Opening at 48 kHz "works", but Android resamples. The stream then drops to Shared / PerformanceMode None / no MMAP with **138 ms latency**.
+  → **Always open the stream at the device's own rate** (read `AudioDeviceInfo.getSampleRates()`); 48 kHz is only a fallback.
+- A 4-channel Oboe stream (`channelCount = 4`) opens with `hwChannels = 4`. Still to confirm by ear: ch 3–4 reach only the headphones.
+- MIDI device: "Guillemot Corporation DJControl Inpulse 200 Mk2", USB VID `0x06F8` PID `0xB130`, 1 input and 1 output port.
+- **Knobs and faders are 14-bit**: CC *n* carries the MSB and CC *n*+32 the LSB, MSB first (e.g. CC 0x04 + 0x24).
+  The browse encoder is relative two's complement (CC ch1 #0x01, values 1 / 127).
+- A second stream on the phone speaker can run at the same time as the USB stream.
+- Power: the controller asks for 100 mA. The phone drew about 475 mA in total during the test. One detach was logged 8 s after the first plug-in.
+
+### 0.2 Requirements added by the user after Phase 0
+
+- **Speaker (master) output is selectable**: the controller's RCA (ch 1–2), the phone speaker, or **any Bluetooth device connected to the phone**.
+  The list updates live when Bluetooth devices connect or disconnect. The headphone cue always stays on the controller (ch 3–4).
+- **Library sources**: pick one or more folders (system folder picker, remembered across restarts) and/or "all music on this phone" (MediaStore).
+- **Keep the battery % / current-draw indicator** visible in the main UI (top bar), not only in diagnostics.
+
 ---
 
 ## 1. Tech stack
@@ -27,7 +48,7 @@ You are building a personal Android DJ app. It controls two decks from a **Hercu
 | Decoding | NDK `AMediaExtractor` + `AMediaCodec` → full-track float PCM in RAM | The phone has 12–16 GB of RAM; decode the whole track on load |
 | Time-stretch / key lock | **SoundTouch** (LGPL, vendored as source) | Tempo change without changing pitch |
 | BPM detection | SoundTouch `BPMDetect` | Run on a background thread when a track loads |
-| Library | Storage Access Framework folder pick + Room DB cache (title, artist, BPM, duration, waveform summary) | |
+| Library | SAF folder pick (persisted) and/or MediaStore "all phone music" + Room DB cache (title, artist, BPM, duration, waveform summary) | Room via KSP; built in Phase 1 |
 | Build | Gradle KTS, `./gradlew installDebug` over wireless ADB | |
 
 Threading rule: **the audio callback never allocates, locks, logs or calls JNI.** UI and MIDI talk to the engine through lock-free SPSC queues (commands in) and atomics (state out: play position, levels, BPM).
@@ -98,6 +119,13 @@ Engine:
 - Two decks. Load from the library, decode to RAM, play/pause, CUE (CDJ-style: set the cue when paused, hold to preview, return on release), and seek.
 - Channel faders, crossfader (selectable curve: smooth/sharp), a 3-band EQ per channel (or the number of bands the controller has), using biquad shelving/peaking with optional kill, and a one-knob filter (LPF one way, HPF the other, flat in the middle).
 - Master bus → channels 1–2. Cue bus → channels 3–4. The cue bus carries the PFL-selected decks.
+- **Master routing (§0.2).** The engine always renders on the controller stream's callback (44.1 kHz), so the cue keeps the lowest latency.
+  When the master is routed to the phone speaker or Bluetooth:
+  - Ch 1–2 on the controller go silent. The master mix goes into an SPSC ring buffer read by a second Oboe stream on that device.
+  - That second stream runs on a different clock (and often 48 kHz), so it resamples adaptively.
+    The ratio is nudged to hold the ring fill level steady, which absorbs the rate mismatch and clock drift without clicks.
+  - Bluetooth adds roughly 150–300 ms, so the cue bus is delayed by (master latency − cue latency) to keep both in time.
+    There is a manual offset slider. Without a controller, the engine renders directly on the chosen output.
 - Pitch fader → tempo (±8 % default, ±16/50 % via SHIFT) with key lock on through SoundTouch.
 - Jog wheel: **top touched + vinyl mode on** = scratch (playhead follows the platter, with a smoothing filter). **Side / untouched** = pitch-bend nudge.
 - Soft limiter on master to avoid clipping.
