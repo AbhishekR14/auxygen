@@ -28,7 +28,9 @@ object EngineBridge {
 
     fun midiClose() = nativeMidiClose()
     fun midiSend(vararg bytes: Int): Int = nativeMidiSend(ByteArray(bytes.size) { bytes[it].toByte() })
+    /** Triples [timestamp, packed message, resolved control/value]; see MidiEvent.unpack. */
     fun midiDrain(max: Int = 1024): LongArray = nativeMidiDrain(max)
+    fun mappingLoad(flat: IntArray) = nativeMappingLoad(flat)
     fun midiCounters(): LongArray = nativeMidiCounters()
     fun nowNanos(): Long = nativeNowNanos()
 
@@ -42,6 +44,7 @@ object EngineBridge {
     private external fun nativeMidiSend(bytes: ByteArray): Int
     private external fun nativeMidiDrain(max: Int): LongArray
     private external fun nativeMidiCounters(): LongArray
+    private external fun nativeMappingLoad(flat: IntArray)
     private external fun nativeNowNanos(): Long
 }
 

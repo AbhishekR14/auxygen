@@ -76,7 +76,12 @@ void MidiIO::readLoop() {
         if (packets > 0 && opcode == AMIDI_OPCODE_DATA && numBytes > 0) {
             parser_.feed(buf, numBytes, ts, [this](const MidiMsg& m) {
                 received_.fetch_add(1, std::memory_order_relaxed);
-                if (!logQueue_.push(m)) dropped_.fetch_add(1, std::memory_order_relaxed);
+                Resolved r;
+                if (!mapping_.resolve(m, r)) return;  // first half of a 14-bit pair
+                // Phase 2: mapped events also go to the engine's command queue here.
+                if (!logQueue_.push(MidiEvent{m, r.control, r.value})) {
+                    dropped_.fetch_add(1, std::memory_order_relaxed);
+                }
             });
             continue;  // drain everything queued before sleeping
         }

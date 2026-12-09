@@ -51,19 +51,31 @@ data class MidiMessage(val timestampNanos: Long, val status: Int, val data1: Int
     }
 
     companion object {
-        fun unpack(drained: LongArray): List<MidiMessage> {
-            val out = ArrayList<MidiMessage>(drained.size / 2)
+        fun fromPacked(ts: Long, p: Long) = MidiMessage(
+            timestampNanos = ts,
+            status = ((p shr 16) and 0xFF).toInt(),
+            data1 = ((p shr 8) and 0xFF).toInt(),
+            data2 = (p and 0xFF).toInt(),
+            length = ((p shr 24) and 0xFF).toInt(),
+        )
+    }
+}
+
+/** A message plus what the loaded mapping resolved it to (control = -1 if unmapped). */
+data class MidiEvent(val msg: MidiMessage, val control: Int, val value: Int) {
+    companion object {
+        /** Unpacks the triples returned by EngineBridge.midiDrain. */
+        fun unpack(drained: LongArray): List<MidiEvent> {
+            val out = ArrayList<MidiEvent>(drained.size / 3)
             var i = 0
-            while (i + 1 < drained.size) {
-                val p = drained[i + 1]
-                out += MidiMessage(
-                    timestampNanos = drained[i],
-                    status = ((p shr 16) and 0xFF).toInt(),
-                    data1 = ((p shr 8) and 0xFF).toInt(),
-                    data2 = (p and 0xFF).toInt(),
-                    length = ((p shr 24) and 0xFF).toInt(),
+            while (i + 2 < drained.size) {
+                val r = drained[i + 2]
+                out += MidiEvent(
+                    msg = MidiMessage.fromPacked(drained[i], drained[i + 1]),
+                    control = ((r ushr 32) - 1).toInt(),
+                    value = r.toInt(),
                 )
-                i += 2
+                i += 3
             }
             return out
         }
