@@ -57,22 +57,35 @@ JNIEXPORT jint JNICALL FN(nativeMidiSend)(JNIEnv* env, jobject, jbyteArray bytes
     return gMidi.send(buf, static_cast<size_t>(n));
 }
 
-// Returns pairs [timestampNanos, packed] where packed = len<<24 | status<<16 | d1<<8 | d2.
+// Returns triples [timestampNanos, packed, resolved] where
+//   packed   = len<<24 | status<<16 | d1<<8 | d2
+//   resolved = (control+1)<<32 | (value & 0xFFFFFFFF)   (control+1 == 0 => unmapped)
+// Only ever called from one Kotlin thread (MidiHub), so the static buffer is safe.
 JNIEXPORT jlongArray JNICALL FN(nativeMidiDrain)(JNIEnv* env, jobject, jint max) {
     if (max <= 0) max = 1;
     if (max > 4096) max = 4096;
-    static jlong tmp[4096 * 2];
+    static jlong tmp[4096 * 3];
     int n = 0;
-    MidiMsg m;
-    while (n < max && gMidi.popForLog(m)) {
-        tmp[n * 2] = m.timestampNanos;
-        tmp[n * 2 + 1] = (static_cast<jlong>(m.length) << 24) | (static_cast<jlong>(m.status) << 16) |
+    MidiEvent e;
+    while (n < max && gMidi.popForLog(e)) {
+        const MidiMsg& m = e.msg;
+        tmp[n * 3] = m.timestampNanos;
+        tmp[n * 3 + 1] = (static_cast<jlong>(m.length) << 24) | (static_cast<jlong>(m.status) << 16) |
                          (static_cast<jlong>(m.data1) << 8) | m.data2;
+        tmp[n * 3 + 2] = (static_cast<jlong>(e.control + 1) << 32) |
+                         static_cast<jlong>(static_cast<uint32_t>(e.value));
         ++n;
     }
-    jlongArray arr = env->NewLongArray(n * 2);
-    if (n) env->SetLongArrayRegion(arr, 0, n * 2, tmp);
+    jlongArray arr = env->NewLongArray(n * 3);
+    if (n) env->SetLongArrayRegion(arr, 0, n * 3, tmp);
     return arr;
+}
+
+JNIEXPORT void JNICALL FN(nativeMappingLoad)(JNIEnv* env, jobject, jintArray flat) {
+    const jsize n = env->GetArrayLength(flat);
+    jint* p = env->GetIntArrayElements(flat, nullptr);
+    gMidi.mapping().load(reinterpret_cast<const int32_t*>(p), n);
+    env->ReleaseIntArrayElements(flat, p, JNI_ABORT);
 }
 
 JNIEXPORT jlongArray JNICALL FN(nativeMidiCounters)(JNIEnv* env, jobject) {

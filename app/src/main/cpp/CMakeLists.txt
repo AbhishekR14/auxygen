@@ -9,6 +9,7 @@ find_package(oboe REQUIRED CONFIG)
 add_library(auxygen SHARED
     Engine.cpp
     Midi.cpp
+    Mapping.cpp
     jni_bridge.cpp
 )
 

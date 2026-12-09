@@ -9,10 +9,18 @@
 #include <mutex>
 #include <thread>
 
+#include "Mapping.h"
 #include "MidiParser.h"
 #include "SpscQueue.h"
 
 namespace aux {
+
+// One incoming message plus what the mapping made of it.
+struct MidiEvent {
+    MidiMsg msg;
+    int16_t control;  // -1 = unmapped
+    int32_t value;    // decoded value (14-bit combined, relative delta, ...)
+};
 
 class MidiIO {
 public:
@@ -25,7 +33,9 @@ public:
     int32_t send(const uint8_t* data, size_t len);
 
     // Drain parsed messages for the UI log (single consumer).
-    bool popForLog(MidiMsg& m) { return logQueue_.pop(m); }
+    bool popForLog(MidiEvent& e) { return logQueue_.pop(e); }
+
+    Mapping& mapping() { return mapping_; }
 
     int64_t received() const { return received_.load(); }
     int64_t dropped() const { return dropped_.load(); }
@@ -42,7 +52,8 @@ private:
     std::atomic<int64_t> received_{0};
     std::atomic<int64_t> dropped_{0};
     MidiParser parser_;
-    SpscQueue<MidiMsg, 8192> logQueue_;
+    Mapping mapping_;
+    SpscQueue<MidiEvent, 8192> logQueue_;
 };
 
 }  // namespace aux
