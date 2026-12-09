@@ -94,12 +94,18 @@ object LearnDetector {
     }
 
     /**
-     * After pad 1 and pad 8 of a group are known: if the numbering is linear, returns pads 2–7.
-     * Returns null when the layout isn't linear (then the user is asked for each pad).
+     * After pad 1 and the last pad of a group are known: if the numbering is linear, returns the
+     * pads in between. Returns null when it isn't (then the user is asked for each pad).
      */
-    fun inferPads(pad1: MappedControl, pad8: MappedControl, nameFor: (Int) -> String, idFor: (Int) -> String): List<MappedControl>? {
-        if (pad1.msg != pad8.msg || pad1.channel != pad8.channel || pad8.number - pad1.number != 7) return null
-        return (2..7).map { k ->
+    fun inferPads(
+        pad1: MappedControl,
+        padLast: MappedControl,
+        lastIndex: Int,
+        nameFor: (Int) -> String,
+        idFor: (Int) -> String,
+    ): List<MappedControl>? {
+        if (pad1.msg != padLast.msg || pad1.channel != padLast.channel || padLast.number - pad1.number != lastIndex - 1) return null
+        return (2 until lastIndex).map { k ->
             pad1.copy(
                 id = idFor(k),
                 name = nameFor(k),

@@ -60,15 +60,44 @@ class LearnDetectorTest {
         assertTrue(d.complete)
     }
 
-    @Test fun padInference() {
-        val p1 = MappedControl("deckA.mode1.pad1", "pad 1", "note", 6, 0x00, "button", led = LedAddr("note", 6, 0x00))
-        val p8 = p1.copy(id = "deckA.mode1.pad8", number = 0x07)
-        val inferred = LearnDetector.inferPads(p1, p8, { "pad $it" }, { "deckA.mode1.pad$it" })
+    @Test fun padInferenceFourPads() {
+        val p1 = MappedControl("deckA.hotcue.pad1", "pad 1", "note", 6, 0x00, "button", led = LedAddr("note", 6, 0x00))
+        val p4 = p1.copy(id = "deckA.hotcue.pad4", number = 0x03)
+        val inferred = LearnDetector.inferPads(p1, p4, 4, { "pad $it" }, { "deckA.hotcue.pad$it" })
         assertNotNull(inferred)
-        assertEquals(6, inferred!!.size)
+        assertEquals(listOf("deckA.hotcue.pad2", "deckA.hotcue.pad3"), inferred!!.map { it.id })
         assertEquals(0x01, inferred.first().number)
-        assertEquals(0x06, inferred.last().led!!.number)
-        assertNull(LearnDetector.inferPads(p1, p8.copy(number = 0x10), { "" }, { "" }))
+        assertEquals(0x02, inferred.last().led!!.number)
+        assertTrue(inferred.all { it.inferred })
+        assertNull(LearnDetector.inferPads(p1, p4.copy(number = 0x10), 4, { "" }, { "" }))
+        assertNull(LearnDetector.inferPads(p1, p4.copy(channel = 7), 4, { "" }, { "" }))
+    }
+
+    @Test fun catalogMatchesTheMk2Layout() {
+        val ids = ControlCatalog.build().map { it.id }
+        assertEquals("ids must be unique", ids.size, ids.toSet().size)
+        // Secondary labels are SHIFT functions.
+        listOf("deckA.shift.vinyl", "deckA.shift.loopIn", "deckA.shift.loopOut", "deckA.shift.mode.fx",
+            "deckA.shift.mode.sampler", "deckA.shift.jog.search", "deckB.shift.vinyl").forEach { assertTrue(it, it in ids) }
+        // 4 pads, 2-band EQ, no mid.
+        assertTrue("deckA.hotcue.pad4" in ids)
+        assertFalse(ids.any { it.endsWith(".pad8") || it.endsWith("eqMid") })
+        // SHIFT must be learned before anything that needs it held.
+        val defs = ControlCatalog.build()
+        defs.forEachIndexed { i, d ->
+            d.shiftOf?.let { s -> assertTrue("${d.id} before $s", defs.indexOfFirst { it.id == s } < i) }
+        }
+    }
+
+    @Test fun ledOnlyEntriesAreNotInTheInputTable() {
+        val m = ControllerMapping(controls = listOf(
+            MappedControl("deckA.play", "play", "note", 2, 0x07, "button"),
+            MappedControl("deckA.led.beatAlignFwd", "fwd", "note", 2, 0x1E, "led", led = LedAddr("note", 2, 0x1E)),
+        ))
+        assertEquals(listOf(0, 0x91, 0x07, 0, 1), m.toFlat().toList())
+        val back = ControllerMapping.fromJson(m.toJson())
+        assertEquals(m.controls, back.controls)
+        assertEquals(ControllerMapping.SCHEMA, back.schema)
     }
 
     @Test fun flatTableHas14BitFlags() {

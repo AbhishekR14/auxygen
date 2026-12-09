@@ -87,6 +87,13 @@ fun MidiLearnScreen(vm: MidiLearnViewModel) {
                         s.isSkipped(d.id) -> Color.Gray
                         else -> Color.Unspecified
                     }
+                    if (i == 0 || s.steps[i - 1].section != d.section) {
+                        Text(
+                            com.auxygen.dj.midi.ControlCatalog.deckName(d.id),
+                            fontWeight = FontWeight.Bold, fontSize = 12.sp, color = MaterialTheme.colorScheme.secondary,
+                            modifier = Modifier.padding(top = 8.dp, bottom = 2.dp),
+                        )
+                    }
                     Text(
                         "$mark  ${d.name}",
                         color = color, fontSize = 13.sp,
@@ -113,13 +120,39 @@ fun MidiLearnScreen(vm: MidiLearnViewModel) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(def.name, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
                     Spacer(Modifier.width(8.dp))
-                    Tag(when (def.gesture) { Gesture.PRESS -> "press"; Gesture.TOUCH -> "touch"; Gesture.MOVE -> "full sweep"; Gesture.TURN -> "turn both ways" })
+                    Tag(when (def.gesture) { Gesture.PRESS -> "press"; Gesture.TOUCH -> "touch"; Gesture.MOVE -> "full sweep"; Gesture.TURN -> "turn both ways"; Gesture.LED -> "light only" })
                     if (def.shiftOf != null) { Spacer(Modifier.width(4.dp)); Tag("hold SHIFT", Amber) }
                     if (def.hardware) { Spacer(Modifier.width(4.dp)); Tag("hardware", Color.Gray) }
                 }
                 Text(def.prompt, fontSize = 16.sp, modifier = Modifier.padding(vertical = 6.dp))
 
                 when (s.phase) {
+                    MidiLearnViewModel.Phase.LED_SWEEP -> {
+                        val c = s.ledCandidate
+                        Text(
+                            if (c != null) "Trying note ch${c.first} #0x%02X   (%d / %d)".format(c.second, s.sweepPos + 1, s.sweepTotal)
+                            else "Tried every address. Nothing? Tap Not on my controller, or Start again.",
+                            fontFamily = FontFamily.Monospace, fontSize = 14.sp, color = Amber,
+                        )
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 6.dp)) {
+                            Button(onClick = vm::ledThatOne, enabled = c != null, colors = ButtonDefaults.buttonColors(containerColor = Green)) { Text("That one!") }
+                            OutlinedButton(onClick = vm::ledRestart) { Text("Start again") }
+                            OutlinedButton(onClick = vm::skip) { Text("Not on my controller") }
+                            TextButton(onClick = vm::back, enabled = s.index > 0) { Text("Back") }
+                        }
+                    }
+                    MidiLearnViewModel.Phase.LED_PICK -> {
+                        val c = s.ledCandidate
+                        Text("Is \"${def.name}\" lit now?", fontSize = 18.sp, fontWeight = FontWeight.Bold, color = Amber)
+                        Text("Use ◀ / ▶ until exactly that light is on.", fontSize = 13.sp)
+                        if (c != null) Text("note ch${c.first} #0x%02X".format(c.second), fontFamily = FontFamily.Monospace, fontSize = 14.sp)
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 6.dp)) {
+                            OutlinedButton(onClick = { vm.ledStep(-1) }) { Text("◀ Previous") }
+                            OutlinedButton(onClick = { vm.ledStep(1) }) { Text("Next ▶") }
+                            Button(onClick = vm::ledSave, colors = ButtonDefaults.buttonColors(containerColor = Green)) { Text("Yes, save this light") }
+                            OutlinedButton(onClick = vm::ledResume) { Text("Keep sweeping") }
+                        }
+                    }
                     MidiLearnViewModel.Phase.LED_CHECK -> {
                         Text("Did that button light up?", fontSize = 18.sp, fontWeight = FontWeight.Bold, color = Amber)
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -139,7 +172,7 @@ fun MidiLearnScreen(vm: MidiLearnViewModel) {
                             Text(if (def.gesture == Gesture.TURN) "Keep turning, both directions…" else "Keep going, all the way to both ends…", fontSize = 12.sp, color = Amber)
                         }
                         s.conflictWith?.let {
-                            Text("⚠ Same message as \"$it\". If this control really has no separate SHIFT function, tap Save anyway; otherwise Redo.", color = Amber, fontSize = 13.sp)
+                            Text("⚠ Same message as \"$it\". If the controller really sends the same thing here (e.g. no separate SHIFT function, or pads that don't change per mode), tap Save anyway; the app will tell them apart. Otherwise Redo.", color = Amber, fontSize = 13.sp)
                         }
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 6.dp)) {
                             Button(onClick = { vm.save() }, enabled = d != null) { Text(if (s.conflictWith != null) "Save anyway" else "Save") }

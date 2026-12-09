@@ -28,7 +28,16 @@ import kotlinx.coroutines.launch
  * saves it to inpulse200mk2.json after each step (so nothing is lost if the app dies).
  */
 class MidiLearnViewModel(app: Application) : AndroidViewModel(app) {
-    enum class Phase { LISTEN, LED_CHECK, FINISHED }
+    enum class Phase {
+        LISTEN,
+        /** "Did that button light up?" */
+        LED_CHECK,
+        /** Lights without buttons: blinking candidate addresses one by one. */
+        LED_SWEEP,
+        /** User tapped "That one!": step through nearby addresses to pin it down. */
+        LED_PICK,
+        FINISHED,
+    }
 
     data class UiState(
         val steps: List<ControlDef> = emptyList(),
@@ -40,6 +49,10 @@ class MidiLearnViewModel(app: Application) : AndroidViewModel(app) {
         val mapping: ControllerMapping = ControllerMapping(),
         val ledCheck: Boolean = true,
         val controllerOpen: Boolean = false,
+        /** LED sweep: current candidate (channel 1-based, note), position and total. */
+        val ledCandidate: Pair<Int, Int>? = null,
+        val sweepPos: Int = 0,
+        val sweepTotal: Int = 0,
     ) {
         val current: ControlDef? get() = steps.getOrNull(index)
         fun isDone(id: String) = mapping.byId(id) != null
@@ -59,6 +72,8 @@ class MidiLearnViewModel(app: Application) : AndroidViewModel(app) {
     private val buffer = ArrayList<MidiMessage>()
     private var releaseJob: Job? = null
     private var autoSaveJob: Job? = null
+    private var sweepJob: Job? = null
+    private var candidates: List<Pair<Int, Int>> = emptyList()
 
     init {
         val mapping = store.mapping.value
@@ -66,8 +81,8 @@ class MidiLearnViewModel(app: Application) : AndroidViewModel(app) {
         // Re-insert pad steps that a previous session had to ask for individually.
         steps = steps.flatMap { def ->
             val parts = ControlCatalog.padParts(def.id)
-            if (parts != null && parts.second == 8) {
-                val extras = (2..7).map { padStep(def, it) }.filter { mapping.byId(it.id) != null && mapping.byId(it.id)?.inferred == false }
+            if (parts != null && parts.second == ControlCatalog.PADS) {
+                val extras = (2 until ControlCatalog.PADS).map { padStep(def, it) }.filter { mapping.byId(it.id) != null && mapping.byId(it.id)?.inferred == false }
                 if (extras.isNotEmpty()) extras + def else listOf(def)
             } else listOf(def)
         }
@@ -80,7 +95,7 @@ class MidiLearnViewModel(app: Application) : AndroidViewModel(app) {
 
     fun setActive(a: Boolean) {
         active = a
-        if (a) resetCapture()
+        if (a) { resetCapture(); onStepChanged() } else stopSweep()
     }
 
     fun setLedCheck(on: Boolean) = _state.update { it.copy(ledCheck = on) }
@@ -105,6 +120,7 @@ class MidiLearnViewModel(app: Application) : AndroidViewModel(app) {
             when (def.gesture) {
                 Gesture.PRESS, Gesture.TOUCH -> onPressMessage(def, m)
                 Gesture.MOVE, Gesture.TURN -> onContinuousMessage(def)
+                Gesture.LED -> Unit
             }
         }
         _state.update { it.copy(captured = buffer.takeLast(8).map { m -> "${m.hex()}   ${m.describe()}" }) }
@@ -174,21 +190,22 @@ class MidiLearnViewModel(app: Application) : AndroidViewModel(app) {
         var controls = s.mapping.controls.filterNot { it.id == def.id } + mapped
         var steps = s.steps
 
-        // Pads: after pad 8, fill in pads 2-7 if numbering is linear, otherwise ask for each.
+        // Pads: after the last pad, fill in the middle pads if numbering is linear, otherwise ask for each.
         val parts = ControlCatalog.padParts(def.id)
-        if (parts != null && parts.second == 8) {
+        val last = ControlCatalog.PADS
+        if (parts != null && parts.second == last) {
             val pad1 = controls.firstOrNull { it.id == "${parts.first}1" }
             val inferred = pad1?.let {
-                LearnDetector.inferPads(it, mapped, { k -> def.name.replace("pad 8", "pad $k") }, { k -> "${parts.first}$k" })
+                LearnDetector.inferPads(it, mapped, last, { k -> def.name.replace("pad $last", "pad $k") }, { k -> "${parts.first}$k" })
             }
             if (inferred != null) {
                 controls = controls.filterNot { c -> inferred.any { it.id == c.id } } + inferred
-                DiagLog.log("Learn: pads 2–7 of ${parts.first.removeSuffix(".pad")} inferred (linear numbering)")
+                DiagLog.log("Learn: middle pads of ${parts.first.removeSuffix(".pad")} inferred (linear numbering)")
             } else if (pad1 != null) {
-                val extras = (2..7).map { padStep(def, it) }.filter { e -> steps.none { it.id == e.id } }
+                val extras = (2 until last).map { padStep(def, it) }.filter { e -> steps.none { it.id == e.id } }
                 if (extras.isNotEmpty()) {
                     steps = steps.toMutableList().apply { addAll(s.index + 1, extras) }
-                    DiagLog.log("Learn: pad numbering isn't linear, asking for pads 2–7")
+                    DiagLog.log("Learn: pad numbering isn't linear, asking for each pad")
                 }
             }
         }
@@ -199,6 +216,7 @@ class MidiLearnViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun skip() {
+        stopSweep()
         val s = _state.value
         val def = s.current ?: return
         val m = s.mapping.copy(controls = s.mapping.controls.filterNot { it.id == def.id }, skipped = (s.mapping.skipped + def.id).distinct())
@@ -210,8 +228,10 @@ class MidiLearnViewModel(app: Application) : AndroidViewModel(app) {
     fun back() = goTo((_state.value.index - 1).coerceAtLeast(0))
 
     fun goTo(i: Int) {
+        stopSweep()
         _state.update { it.copy(index = i.coerceIn(0, it.steps.lastIndex), phase = Phase.LISTEN) }
         resetCapture()
+        onStepChanged()
     }
 
     fun redo() {
@@ -221,6 +241,7 @@ class MidiLearnViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun resetAll() {
+        stopSweep()
         store.reset()
         store.set(ControllerMapping())
         _state.update { it.copy(index = 0, phase = Phase.LISTEN, steps = ControlCatalog.build()) }
@@ -228,6 +249,101 @@ class MidiLearnViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun exportJson(): String = store.mapping.value.toJson()
+
+    // ------------------------------------------------------------------ lights without buttons
+
+    private fun onStepChanged() {
+        val def = _state.value.current ?: return
+        if (active && def.gesture == Gesture.LED && _state.value.phase == Phase.LISTEN) startSweep(def, 0)
+    }
+
+    /**
+     * Candidate LED addresses: note numbers on the channels this deck's buttons already use
+     * (Hercules lights LEDs on the same channels), most-used first, then every other channel.
+     */
+    private fun buildCandidates(def: ControlDef): List<Pair<Int, Int>> {
+        val used = _state.value.mapping.controls
+            .filter { it.id.startsWith(def.section) && it.msg == "note" }
+            .groupingBy { it.channel }.eachCount()
+            .entries.sortedByDescending { it.value }.map { it.key }
+        val channels = used + (1..16).filter { it !in used }
+        return channels.flatMap { ch -> (0..127).map { ch to it } }
+    }
+
+    private fun light(c: Pair<Int, Int>, on: Boolean) {
+        EngineBridge.midiSend(0x90 or (c.first - 1), c.second, if (on) 0x7F else 0x00)
+    }
+
+    private fun startSweep(def: ControlDef, from: Int) {
+        sweepJob?.cancel()
+        candidates = buildCandidates(def)
+        _state.update { it.copy(phase = Phase.LED_SWEEP, sweepTotal = candidates.size) }
+        sweepJob = viewModelScope.launch {
+            for (i in from until candidates.size) {
+                val c = candidates[i]
+                _state.update { it.copy(ledCandidate = c, sweepPos = i) }
+                light(c, true)
+                try { delay(220) } finally { light(c, false) }
+            }
+            _state.update { it.copy(ledCandidate = null) }
+        }
+    }
+
+    private fun stopSweep() {
+        sweepJob?.cancel()
+        sweepJob = null
+        _state.value.ledCandidate?.let { light(it, false) }
+        _state.update { it.copy(ledCandidate = null) }
+    }
+
+    /** User saw the light: go back a couple of steps (reaction time) and let them pin it down. */
+    fun ledThatOne() {
+        sweepJob?.cancel()
+        val pos = (_state.value.sweepPos - 2).coerceAtLeast(0)
+        pickAt(pos)
+    }
+
+    fun ledStep(delta: Int) = pickAt((_state.value.sweepPos + delta).coerceIn(0, candidates.lastIndex))
+
+    private fun pickAt(pos: Int) {
+        _state.value.ledCandidate?.let { light(it, false) }
+        val c = candidates.getOrNull(pos) ?: return
+        light(c, true)
+        _state.update { it.copy(phase = Phase.LED_PICK, ledCandidate = c, sweepPos = pos) }
+    }
+
+    fun ledResume() {
+        val def = _state.value.current ?: return
+        _state.value.ledCandidate?.let { light(it, false) }
+        startSweep(def, _state.value.sweepPos + 1)
+    }
+
+    fun ledRestart() {
+        val def = _state.value.current ?: return
+        stopSweep()
+        startSweep(def, 0)
+    }
+
+    fun ledSave() {
+        val s = _state.value
+        val def = s.current ?: return
+        val c = s.ledCandidate ?: return
+        light(c, false)
+        val mapped = MappedControl(
+            id = def.id, name = def.name, msg = "note", channel = c.first, number = c.second,
+            behaviour = "led", led = LedAddr("note", c.first, c.second),
+        )
+        val m = s.mapping.copy(
+            controls = ordered(s.mapping.controls.filterNot { it.id == def.id } + mapped, s.steps),
+            skipped = s.mapping.skipped - def.id,
+        )
+        store.set(m)
+        _state.update { it.copy(mapping = m, ledCandidate = null) }
+        DiagLog.log("Learn: ${def.name} = note ch${c.first} #0x%02X".format(c.second))
+        advance()
+    }
+
+    override fun onCleared() = stopSweep()
 
     private fun advance() {
         val s = _state.value
@@ -239,6 +355,7 @@ class MidiLearnViewModel(app: Application) : AndroidViewModel(app) {
             _state.update { it.copy(index = next, phase = Phase.LISTEN) }
         }
         resetCapture()
+        onStepChanged()
     }
 
     private fun firstPending(s: UiState, after: Int): Int? {
@@ -261,16 +378,17 @@ class MidiLearnViewModel(app: Application) : AndroidViewModel(app) {
     private fun ordered(controls: List<MappedControl>, steps: List<ControlDef>): List<MappedControl> {
         val order = steps.mapIndexed { i, d -> d.id to i }.toMap()
         return controls.sortedBy { c ->
-            order[c.id] ?: ControlCatalog.padParts(c.id)?.let { (p, _) -> order["${p}8"] }?.let { it - 1 } ?: Int.MAX_VALUE
+            order[c.id] ?: ControlCatalog.padParts(c.id)?.let { (p, _) -> order["${p}${ControlCatalog.PADS}"] }?.let { it - 1 } ?: Int.MAX_VALUE
         }
     }
 
     private fun padStep(pad8: ControlDef, k: Int): ControlDef {
         val (prefix, _) = ControlCatalog.padParts(pad8.id)!!
+        val last = ControlCatalog.PADS
         return pad8.copy(
             id = "$prefix$k",
-            name = pad8.name.replace("pad 8", "pad $k"),
-            prompt = pad8.prompt.replace("pad 8 (bottom right)", "pad $k").replace("pad 8", "pad $k"),
+            name = pad8.name.replace("pad $last", "pad $k"),
+            prompt = pad8.prompt.replace("pad $last (bottom right)", "pad $k").replace("pad $last", "pad $k"),
         )
     }
 }

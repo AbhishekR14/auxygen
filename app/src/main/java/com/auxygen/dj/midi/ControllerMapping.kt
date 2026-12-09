@@ -7,7 +7,7 @@ data class LedAddr(val msg: String, val channel: Int, val number: Int, val on: I
 
 /**
  * One physical control. [channel] is 1-based as printed in manuals.
- * behaviour: button | absolute7 | absolute14 | relative2c | relative64
+ * behaviour: button | absolute7 | absolute14 | relative2c | relative64 | led (output only, see [led])
  * msg: note | cc | pitchbend
  */
 data class MappedControl(
@@ -23,7 +23,14 @@ data class MappedControl(
     val led: LedAddr? = null,
     val inferred: Boolean = false,
 ) {
-    fun address(): String = when (msg) {
+    val isLedOnly: Boolean get() = behaviour == "led"
+
+    fun address(): String = when {
+        isLedOnly -> led?.let { "LED ${if (it.msg == "note") "Note" else "CC"} ch${it.channel} #0x%02X".format(it.number) } ?: "LED"
+        else -> addressIn()
+    }
+
+    private fun addressIn(): String = when (msg) {
         "pitchbend" -> "PitchBend ch$channel"
         else -> "${if (msg == "note") "Note" else "CC"} ch$channel #0x%02X".format(number) +
             (lsb?.let { " + #0x%02X".format(it) } ?: "")
@@ -41,6 +48,7 @@ data class ControllerMapping(
     val device: String = "DJControl Inpulse 200 Mk2",
     val controls: List<MappedControl> = emptyList(),
     val skipped: List<String> = emptyList(),
+    val schema: Int = SCHEMA,
 ) {
     fun byId(id: String) = controls.firstOrNull { it.id == id }
 
@@ -50,6 +58,7 @@ data class ControllerMapping(
         controls.forEachIndexed { i, c ->
             val ch = (c.channel - 1) and 0x0F
             when {
+                c.isLedOnly -> Unit  // output only, nothing to resolve
                 c.msg == "pitchbend" -> out += listOf(i, 0xE0 or ch, 0, ROLE_PITCHBEND, 1)
                 c.behaviour == "button" -> out += listOf(i, (if (c.msg == "note") 0x90 else 0xB0) or ch, c.number, ROLE_BUTTON, 1)
                 c.behaviour == "absolute14" && c.lsb != null -> {
@@ -68,7 +77,7 @@ data class ControllerMapping(
     fun toJson(): String {
         val root = JSONObject()
         root.put("device", device)
-        root.put("schema", 1)
+        root.put("schema", SCHEMA)
         root.put("controls", JSONArray().apply {
             controls.forEach { c ->
                 put(JSONObject().apply {
@@ -95,6 +104,8 @@ data class ControllerMapping(
     }
 
     companion object {
+        /** 2 = matched to the real MK2 layout (4 pads, 2 pad-mode buttons, 2-band EQ). */
+        const val SCHEMA = 2
         const val ROLE_BUTTON = 0
         const val ROLE_CC7 = 1
         const val ROLE_CC14 = 2
@@ -128,6 +139,7 @@ data class ControllerMapping(
                 device = root.optString("device", "DJControl Inpulse 200 Mk2"),
                 controls = controls,
                 skipped = (0 until sk.length()).map { sk.getString(it) },
+                schema = root.optInt("schema", 1),
             )
         }
     }
