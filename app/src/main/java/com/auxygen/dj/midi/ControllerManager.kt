@@ -42,6 +42,15 @@ class ControllerManager(context: Context) {
     var openName: String? = null
         private set
     private var callback: MidiManager.DeviceCallback? = null
+    private val listeners = mutableListOf<() -> Unit>()
+    private val _openFlow = kotlinx.coroutines.flow.MutableStateFlow<String?>(null)
+    /** Name of the open controller, or null. */
+    val openFlow: kotlinx.coroutines.flow.StateFlow<String?> = _openFlow
+
+    /** Called on the main thread whenever devices are added/removed or opened/closed. */
+    fun addListener(l: () -> Unit) { listeners += l }
+    fun removeListener(l: () -> Unit) { listeners -= l }
+    private fun notifyChanged() { _openFlow.value = openName; listeners.toList().forEach { it() } }
 
     fun list(): List<MidiEntry> =
         mm.getDevicesForTransport(MidiManager.TRANSPORT_MIDI_BYTE_STREAM).map { i ->
@@ -74,6 +83,7 @@ class ControllerManager(context: Context) {
                 device = dev
                 openName = entry.name
                 DiagLog.log("MIDI opened: ${entry.describe()}")
+                notifyChanged()
                 onResult(true)
             } else {
                 DiagLog.log("MIDI native open failed ($r): ${entry.name}")
@@ -91,6 +101,7 @@ class ControllerManager(context: Context) {
         }
         device = null
         openName = null
+        notifyChanged()
     }
 
     fun watch(onAdded: (MidiEntry) -> Unit, onRemoved: (MidiDeviceInfo) -> Unit) {
@@ -99,12 +110,14 @@ class ControllerManager(context: Context) {
                 val e = list().firstOrNull { it.id == info.id } ?: return
                 DiagLog.log("MIDI + ${e.describe()}")
                 onAdded(e)
+                notifyChanged()
             }
 
             override fun onDeviceRemoved(info: MidiDeviceInfo) {
                 DiagLog.log("MIDI - #${info.id} \"${info.properties.getString(MidiDeviceInfo.PROPERTY_NAME)}\"")
                 if (openName != null && info.properties.getString(MidiDeviceInfo.PROPERTY_NAME) == openName) close()
                 onRemoved(info)
+                notifyChanged()
             }
         }
         callback = cb

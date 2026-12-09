@@ -156,12 +156,25 @@ private fun AudioTab(vm: DiagnosticsViewModel) {
                 MonoText("%.2f".format(s.level))
             }
 
-            SectionTitle("Fallback (b): second stream on the phone speaker")
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                OutlinedButton(onClick = vm::togglePhoneStream) { Text(if (s.phoneStreamOpen) "Close speaker stream" else "Open speaker stream") }
-                if (s.phoneStreamOpen) {
-                    Button(onClick = vm::togglePhoneTone) { Text(if (s.phoneTone) "Speaker tone OFF" else "Speaker tone ON") }
+            SectionTitle("Second output at the same time (phone speaker / Bluetooth)")
+            Text("Tests sending the master to another device while the controller keeps the headphone cue.", fontSize = 12.sp)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                s.outputs.filter { it.isMasterCandidate && !it.isUsb }.forEach { d ->
+                    FilterChip(selected = s.secondDeviceId == d.id, onClick = { vm.selectSecondDevice(d.id) }, label = { Text(d.label, fontSize = 12.sp) })
                 }
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                OutlinedButton(onClick = vm::togglePhoneStream) { Text(if (s.phoneStreamOpen) "Close second stream" else "Open second stream") }
+                if (s.phoneStreamOpen) {
+                    Button(onClick = vm::togglePhoneTone) { Text(if (s.phoneTone) "Tone OFF" else "Tone ON (440 Hz)") }
+                }
+            }
+            s.secondStats?.takeIf { it.open }?.let { st ->
+                MonoText(
+                    "rate=${st.sampleRate}  ${if (st.exclusive) "Exclusive" else "Shared"}  ${st.perfModeName}  burst=${st.framesPerBurst}  " +
+                        "latency=${st.latencyMillis?.let { "%.0f ms".format(it) } ?: "?"}  xruns=${st.xruns}",
+                    size = 11,
+                )
             }
             if (s.phoneResult.isNotEmpty()) MonoText(s.phoneResult, size = 11)
         }

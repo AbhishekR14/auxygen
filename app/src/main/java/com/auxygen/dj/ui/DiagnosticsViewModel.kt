@@ -6,6 +6,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.auxygen.dj.BuildConfig
 import com.auxygen.dj.DiagLog
+import com.auxygen.dj.app
 import com.auxygen.dj.audio.AudioDeviceFinder
 import com.auxygen.dj.audio.IndexMaskToneTest
 import com.auxygen.dj.audio.OutputDevice
@@ -14,9 +15,7 @@ import com.auxygen.dj.engine.EngineBridge
 import com.auxygen.dj.engine.EngineBridge.ChannelRequest
 import com.auxygen.dj.engine.StreamStats
 import com.auxygen.dj.midi.ControlStat
-import com.auxygen.dj.midi.ControllerManager
 import com.auxygen.dj.midi.MidiEntry
-import com.auxygen.dj.midi.MidiMessage
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -48,6 +47,9 @@ data class AudioUiState(
     val phoneStreamOpen: Boolean = false,
     val phoneResult: String = "",
     val phoneTone: Boolean = false,
+    /** Device for the second concurrent stream (phone speaker, Bluetooth, ...). */
+    val secondDeviceId: Int? = null,
+    val secondStats: StreamStats? = null,
     val trackUnderruns: Int = 0,
 )
 
@@ -71,10 +73,14 @@ data class LedUiState(
 )
 
 class DiagnosticsViewModel(app: Application) : AndroidViewModel(app) {
-    private val audioFinder = AudioDeviceFinder(app)
-    private val controller = ControllerManager(app)
-    private val usbMonitor = UsbPowerMonitor(app)
+    private val audioFinder: AudioDeviceFinder = app.app.audioDevices
+    private val controller = app.app.controller
+    private val usbMonitor: UsbPowerMonitor = app.app.usbPower
+    private val midiHub = app.app.midiHub
+    private val mappings = app.app.mappings
     private val indexTest = IndexMaskToneTest()
+    private val controllerListener: () -> Unit = { refreshMidi() }
+    private val devicesListener: () -> Unit = { refreshOutputs(autoSelect = true) }
 
     private val _audio = MutableStateFlow(AudioUiState())
     val audio: StateFlow<AudioUiState> = _audio
@@ -82,8 +88,7 @@ class DiagnosticsViewModel(app: Application) : AndroidViewModel(app) {
     val midi: StateFlow<MidiUiState> = _midi
     private val _led = MutableStateFlow(LedUiState())
     val led: StateFlow<LedUiState> = _led
-    private val _power = MutableStateFlow<UsbPowerMonitor.Snapshot?>(null)
-    val power: StateFlow<UsbPowerMonitor.Snapshot?> = _power
+    val power: StateFlow<UsbPowerMonitor.Snapshot?> = usbMonitor.state
     val events = DiagLog.events
 
     private val controlStats = LinkedHashMap<String, ControlStat>()
@@ -94,15 +99,12 @@ class DiagnosticsViewModel(app: Application) : AndroidViewModel(app) {
     init {
         DiagLog.log("App start: ${Build.MANUFACTURER} ${Build.MODEL}, Android ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT}), app ${BuildConfig.VERSION_NAME}")
         refreshOutputs(autoSelect = true)
-        refreshMidi(autoOpen = true)
-        audioFinder.watch { refreshOutputs(autoSelect = true) }
-        controller.watch(
-            onAdded = { e -> refreshMidi(autoOpen = e.isInpulse) },
-            onRemoved = { refreshMidi(autoOpen = false) },
-        )
-        usbMonitor.start()
+        refreshMidi()
+        audioFinder.watch(devicesListener)
+        controller.addListener(controllerListener)
         viewModelScope.launch { pollStats() }
-        viewModelScope.launch { pollMidi() }
+        viewModelScope.launch { midiHub.events.collect { onMidi(it) } }
+        viewModelScope.launch { midiHub.counters.collect { c -> _midi.update { it.copy(received = c.received, dropped = c.dropped) } } }
     }
 
     // ---------------------------------------------------------------- audio
@@ -112,7 +114,9 @@ class DiagnosticsViewModel(app: Application) : AndroidViewModel(app) {
         _audio.update { s ->
             val keep = s.selectedId?.takeIf { id -> outs.any { it.id == id } }
             val pick = keep ?: if (autoSelect) (outs.firstOrNull { it.isInpulse } ?: outs.firstOrNull { it.isUsb })?.id else null
-            s.copy(outputs = outs, selectedId = pick)
+            val second = s.secondDeviceId?.takeIf { id -> outs.any { it.id == id } }
+                ?: outs.firstOrNull { it.isBluetooth }?.id ?: outs.firstOrNull { it.isBuiltinSpeaker }?.id
+            s.copy(outputs = outs, selectedId = pick, secondDeviceId = second)
         }
     }
 
@@ -127,7 +131,10 @@ class DiagnosticsViewModel(app: Application) : AndroidViewModel(app) {
         indexTest.level = l
     }
 
-    /** Opens the test stream at 48 kHz, falling back to 44.1 kHz. */
+    /**
+     * Opens the test stream at the device's own rate first. Phase 0 showed the Inpulse only
+     * runs at 44.1 kHz; asking for 48 kHz made Android resample and drop to the slow shared path.
+     */
     fun openStream() {
         val s = _audio.value
         val dev = s.outputs.firstOrNull { it.id == s.selectedId } ?: run {
@@ -138,7 +145,8 @@ class DiagnosticsViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch(Dispatchers.Default) {
             val result = StringBuilder()
             var ok = false
-            for (rate in intArrayOf(48000, 44100)) {
+            val rates = (dev.sampleRates + listOf(44100, 48000)).distinct()
+            for (rate in rates) {
                 if (s.mode == StreamMode.TRACK_INDEX) {
                     val r = indexTest.start(dev.info, rate)
                     result.append("$rate Hz → $r\n")
@@ -151,7 +159,14 @@ class DiagnosticsViewModel(app: Application) : AndroidViewModel(app) {
                     }
                     val r = EngineBridge.openStream(EngineBridge.SLOT_USB, dev.id, req, rate, s.exclusive)
                     result.append("${req.label}, $rate Hz, ${if (s.exclusive) "Exclusive" else "Shared"} → ${StreamStats.resultName(r)}\n")
-                    if (r == 0) { ok = true; break }
+                    if (r == 0) {
+                        ok = true
+                        val st = EngineBridge.streamStats(EngineBridge.SLOT_USB)
+                        if (st.perfMode != 12 || !st.exclusive || st.sampleRate != st.hwSampleRate) {
+                            result.append("⚠ Not on the fast path: perf=${st.perfModeName}, ${if (st.exclusive) "Exclusive" else "Shared"}, rate ${st.sampleRate} vs hw ${st.hwSampleRate}\n")
+                        }
+                        break
+                    }
                 }
             }
             EngineBridge.setLevel(EngineBridge.SLOT_USB, s.level)
@@ -178,26 +193,31 @@ class DiagnosticsViewModel(app: Application) : AndroidViewModel(app) {
         indexTest.toneMask = now
     }
 
-    /** Fallback (b): can a second output (phone speaker) run alongside the USB stream? */
+    fun selectSecondDevice(id: Int) = _audio.update { it.copy(secondDeviceId = id) }
+
+    /**
+     * Second concurrent stream on another output (phone speaker or a Bluetooth speaker).
+     * Tests fallback (b) and the "master on phone/Bluetooth, cue on the controller" routing.
+     */
     fun togglePhoneStream() {
         if (_audio.value.phoneStreamOpen) {
             EngineBridge.setToneMask(EngineBridge.SLOT_PHONE, 0)
             EngineBridge.closeStream(EngineBridge.SLOT_PHONE)
-            _audio.update { it.copy(phoneStreamOpen = false, phoneTone = false, phoneResult = "closed") }
+            _audio.update { it.copy(phoneStreamOpen = false, phoneTone = false, phoneResult = "closed", secondStats = null) }
             return
         }
-        val speaker = _audio.value.outputs.firstOrNull { it.isBuiltinSpeaker }
-        if (speaker == null) {
-            _audio.update { it.copy(phoneResult = "No built-in speaker listed (Android may hide it while USB audio is active)") }
-            DiagLog.log("Phone speaker stream: no BUILTIN_SPEAKER device listed")
+        val target = _audio.value.outputs.firstOrNull { it.id == _audio.value.secondDeviceId }
+        if (target == null) {
+            _audio.update { it.copy(phoneResult = "Pick a device for the second stream") }
             return
         }
-        val r = EngineBridge.openStream(EngineBridge.SLOT_PHONE, speaker.id, ChannelRequest.STEREO, 48000, false)
+        // Rate 0 = let the device choose (Bluetooth codecs pick their own).
+        val r = EngineBridge.openStream(EngineBridge.SLOT_PHONE, target.id, ChannelRequest.STEREO, 0, false)
         EngineBridge.setLevel(EngineBridge.SLOT_PHONE, _audio.value.level)
         val st = EngineBridge.streamStats(EngineBridge.SLOT_PHONE)
-        val msg = "speaker #${speaker.id} → ${StreamStats.resultName(r)}" +
-            if (r == 0) ", routed to device #${st.deviceId}" else ""
-        DiagLog.log("Phone speaker stream: $msg")
+        val msg = "${target.typeName} \"${target.product}\" #${target.id} → ${StreamStats.resultName(r)}" +
+            if (r == 0) ", routed to #${st.deviceId}${if (st.deviceId != target.id) " (NOT the requested device)" else ""}" else ""
+        DiagLog.log("Second stream: $msg")
         _audio.update { it.copy(phoneStreamOpen = r == 0, phoneResult = msg) }
     }
 
@@ -209,12 +229,8 @@ class DiagnosticsViewModel(app: Application) : AndroidViewModel(app) {
 
     // ---------------------------------------------------------------- midi
 
-    fun refreshMidi(autoOpen: Boolean = false) {
-        val list = controller.list()
-        _midi.update { it.copy(devices = list, openName = controller.openName) }
-        if (autoOpen && controller.openName == null) {
-            list.firstOrNull { it.isInpulse }?.let { openMidi(it) }
-        }
+    fun refreshMidi() {
+        _midi.update { it.copy(devices = controller.list(), openName = controller.openName) }
     }
 
     fun openMidi(e: MidiEntry) = controller.open(e) { _midi.update { it.copy(openName = controller.openName) } }
@@ -233,33 +249,27 @@ class DiagnosticsViewModel(app: Application) : AndroidViewModel(app) {
 
     fun setMidiPaused(p: Boolean) = _midi.update { it.copy(paused = p) }
 
-    private suspend fun pollMidi() {
-        while (viewModelScope.isActive) {
-            val msgs = MidiMessage.unpack(EngineBridge.midiDrain(2048))
-            val counters = EngineBridge.midiCounters()
-            if (msgs.isNotEmpty()) {
-                val paused = _midi.value.paused
-                for (m in msgs) {
-                    if (m.status == 0xF8 || m.status == 0xFE) continue  // clock / active sensing noise
-                    if (firstMidiTs == 0L) firstMidiTs = m.timestampNanos
-                    val key = m.controlKey
-                    val prev = controlStats[key]
-                    controlStats[key] = (prev ?: ControlStat(key, 0, m.value, m.value, m.value, firstSeenOrder = controlStats.size)).with(m.value)
-                    if (!paused) {
-                        val t = (m.timestampNanos - firstMidiTs) / 1_000_000.0
-                        midiLog.addLast("%10.3f s  %-9s  %s".format(t / 1000.0, m.hex(), m.describe()))
-                        while (midiLog.size > 400) midiLog.removeFirst()
-                    }
-                }
-                _midi.update {
-                    it.copy(
-                        log = if (paused) it.log else midiLog.toList(),
-                        controls = controlStats.values.sortedBy { c -> c.firstSeenOrder },
-                    )
-                }
+    private fun onMidi(events: List<com.auxygen.dj.midi.MidiEvent>) {
+        val paused = _midi.value.paused
+        val names = mappings.mapping.value.controls
+        for (e in events) {
+            val m = e.msg
+            if (firstMidiTs == 0L) firstMidiTs = m.timestampNanos
+            val key = m.controlKey
+            val prev = controlStats[key]
+            controlStats[key] = (prev ?: ControlStat(key, 0, m.value, m.value, m.value, firstSeenOrder = controlStats.size)).with(m.value)
+            if (!paused) {
+                val t = (m.timestampNanos - firstMidiTs) / 1_000_000_000.0
+                val mapped = names.getOrNull(e.control)?.let { "  → ${it.name} = ${e.value}" } ?: ""
+                midiLog.addLast("%10.3f s  %-9s  %s%s".format(t, m.hex(), m.describe(), mapped))
+                while (midiLog.size > 400) midiLog.removeFirst()
             }
-            _midi.update { it.copy(received = counters[1], dropped = counters[2]) }
-            delay(40)
+        }
+        _midi.update {
+            it.copy(
+                log = if (paused) it.log else midiLog.toList(),
+                controls = controlStats.values.sortedBy { c -> c.firstSeenOrder },
+            )
         }
     }
 
@@ -328,7 +338,6 @@ class DiagnosticsViewModel(app: Application) : AndroidViewModel(app) {
     // ---------------------------------------------------------------- polling + report
 
     private suspend fun pollStats() {
-        var tick = 0
         var lastDisconnects = 0
         while (viewModelScope.isActive) {
             val st = EngineBridge.streamStats(EngineBridge.SLOT_USB)
@@ -336,21 +345,22 @@ class DiagnosticsViewModel(app: Application) : AndroidViewModel(app) {
                 DiagLog.log("Audio stream DISCONNECTED (${StreamStats.resultName(st.lastError)}). Re-open it after replugging.")
                 lastDisconnects = st.disconnects
             }
+            val st2 = if (_audio.value.phoneStreamOpen) EngineBridge.streamStats(EngineBridge.SLOT_PHONE) else null
             _audio.update {
                 it.copy(
+                    secondStats = st2,
                     stats = if (it.mode == StreamMode.TRACK_INDEX) null else st,
                     streamOpen = if (it.mode == StreamMode.TRACK_INDEX) indexTest.isRunning else st.open,
                     trackUnderruns = indexTest.underruns(),
                 )
             }
-            if (tick++ % 2 == 0) _power.value = usbMonitor.snapshot()
             delay(500)
         }
     }
 
     /** Plain-text report to paste back into the chat. */
     fun buildReport(): String = buildString {
-        appendLine("=== Auxygen Phase 0 report ===")
+        appendLine("=== Auxygen diagnostics report ===")
         appendLine("${Build.MANUFACTURER} ${Build.MODEL} | Android ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT}) | app ${BuildConfig.VERSION_NAME}")
         appendLine()
         appendLine("--- Audio outputs ---")
@@ -370,9 +380,13 @@ class DiagnosticsViewModel(app: Application) : AndroidViewModel(app) {
             )
         }
         if (a.mode == StreamMode.TRACK_INDEX) appendLine("AudioTrack underruns=${a.trackUnderruns}")
-        appendLine("Phone speaker 2nd stream: ${a.phoneResult.ifEmpty { "(not tried)" }}")
+        appendLine("Second stream: ${a.phoneResult.ifEmpty { "(not tried)" }}")
+        a.secondStats?.takeIf { it.open }?.let { s ->
+            appendLine("  second: channels=${s.channelCount} rate=${s.sampleRate} ${if (s.exclusive) "Exclusive" else "Shared"} perf=${s.perfModeName} " +
+                "burst=${s.framesPerBurst} latency=${s.latencyMillis?.let { "%.1f ms".format(it) } ?: "?"} xruns=${s.xruns}")
+        }
         appendLine()
-        val p = _power.value
+        val p = power.value
         appendLine("--- USB / power ---")
         if (p != null) {
             appendLine("controller: ${p.description}")
@@ -383,6 +397,7 @@ class DiagnosticsViewModel(app: Application) : AndroidViewModel(app) {
         appendLine()
         val m = _midi.value
         appendLine("--- MIDI ---")
+        appendLine("mapping: ${mappings.source}, ${mappings.mapping.value.controls.size} controls, ${mappings.mapping.value.skipped.size} skipped")
         m.devices.forEach { appendLine(it.describe()) }
         appendLine("open=${m.openName ?: "none"} received=${m.received} dropped=${m.dropped}")
         appendLine("Distinct controls seen: ${m.controls.size}")
@@ -401,9 +416,7 @@ class DiagnosticsViewModel(app: Application) : AndroidViewModel(app) {
         sweepJob?.cancel()
         closeStream()
         EngineBridge.closeStream(EngineBridge.SLOT_PHONE)
-        controller.close()
-        controller.unwatch()
-        audioFinder.unwatch()
-        usbMonitor.stop()
+        controller.removeListener(controllerListener)
+        audioFinder.unwatch(devicesListener)
     }
 }
