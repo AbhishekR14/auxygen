@@ -10,6 +10,12 @@ import android.os.BatteryManager
 import android.os.SystemClock
 import androidx.core.content.ContextCompat
 import com.auxygen.dj.DiagLog
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
 
 /**
  * Tracks whether the controller stays attached (checkpoint: 10 minutes) and logs any
@@ -59,6 +65,17 @@ class UsbPowerMonitor(private val context: Context) {
         }
         ContextCompat.registerReceiver(context, receiver, f, ContextCompat.RECEIVER_EXPORTED)
         if (findController() != null) connectedSince = SystemClock.elapsedRealtime()
+    }
+
+    private val _state = MutableStateFlow<Snapshot?>(null)
+    /** Refreshed every second while [poll] runs; drives the battery/charge chip in the top bar. */
+    val state: StateFlow<Snapshot?> = _state
+
+    fun poll(scope: CoroutineScope) = scope.launch {
+        while (isActive) {
+            _state.value = snapshot()
+            delay(1000)
+        }
     }
 
     fun stop() {
