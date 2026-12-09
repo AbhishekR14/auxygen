@@ -3,7 +3,7 @@
 A personal Android DJ app for the **Hercules DJControl Inpulse 200 MK2** on a Pixel phone.
 The full build plan is in [docs/INPULSE_DJ_PLAN.md](docs/INPULSE_DJ_PLAN.md).
 
-**Status: Phase 1 (MIDI mapping), plus the output picker and the music library.** Long-press the title for diagnostics.
+**Status: Phase 1b: MIDI mapping matched to the real MK2 layout, output picker, music library, full screen.** Long-press the title for diagnostics.
 
 ## Build
 
@@ -40,4 +40,4 @@ The controller uses the phone's only USB-C port, so deploy over Wi-Fi:
 ## Test procedures on the phone
 
 - Phase 0: [docs/PHASE0_TESTING.md](docs/PHASE0_TESTING.md)
-- Phase 1, output picker and library: [docs/PHASE1_TESTING.md](docs/PHASE1_TESTING.md)
+- Phase 1b (MIDI learn, mapping test, output picker, library): [docs/PHASE1B_TESTING.md](docs/PHASE1B_TESTING.md)
