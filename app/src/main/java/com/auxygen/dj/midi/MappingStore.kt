@@ -26,7 +26,14 @@ class MappingStore(private val context: Context) {
             else -> runCatching { context.assets.open("mappings/$FILE_NAME").bufferedReader().readText() }
                 .getOrNull()?.also { source = "bundled" }
         }
-        val m = text?.let { runCatching { ControllerMapping.fromJson(it) }.onFailure { e -> DiagLog.log("Mapping JSON invalid: ${e.message}") }.getOrNull() }
+        var m = text?.let { runCatching { ControllerMapping.fromJson(it) }.onFailure { e -> DiagLog.log("Mapping JSON invalid: ${e.message}") }.getOrNull() }
+        if (m != null && m.schema < ControllerMapping.SCHEMA) {
+            // Phase 1 guessed the layout (8 pads, 3-band EQ...). Keep a backup, start fresh.
+            if (source == "learned") file.renameTo(File(file.parentFile, "$FILE_NAME.schema${m.schema}.bak"))
+            DiagLog.log("Mapping: discarded old schema ${m.schema} mapping (layout changed in Phase 1b)")
+            m = null
+            source = "none"
+        }
         set(m ?: ControllerMapping(), persist = false)
         DiagLog.log("Mapping loaded ($source): ${_mapping.value.controls.size} controls")
     }
