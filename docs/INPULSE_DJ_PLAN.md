@@ -28,12 +28,19 @@ These came from the device and override anything above that disagrees.
 - A second stream on the phone speaker can run at the same time as the USB stream.
 - Power: the controller asks for 100 mA. The phone drew about 475 mA in total during the test. One detach was logged 8 s after the first plug-in.
 
+- **Physical layout (from the user's photo), which overrides earlier guesses.** Per deck: ▶/II, CUE, SYNC, SHIFT, a round LOOP button, 1/2, X2,
+  two pad-mode buttons (HOT CUE, STEMS), **4 pads**, jog wheel, TEMPO fader. Lights only: beat-align FWD+ / REV− arrows and tempo arrows under the fader.
+  Mixer per channel: LOAD, GAIN, **HIGH, LOW (2-band EQ, no mid)**, FILTER, headphone cue button, channel fader.
+  Centre: BROWSER encoder (turn + push), ASSIST./PREP., MASTER and HEADPHONES knobs (hardware), MASTER button (hardware), BEATMATCH GUIDE button, crossfader.
+- **Secondary labels are SHIFT functions**: LOOP→VINYL, 1/2→loop IN, X2→loop OUT, HOT CUE→FX, STEMS→SAMPLER (4 pad modes total), jog→SEARCH.
+
 ### 0.2 Requirements added by the user after Phase 0
 
 - **Speaker (master) output is selectable**: the controller's RCA (ch 1–2), the phone speaker, or **any Bluetooth device connected to the phone**.
   The list updates live when Bluetooth devices connect or disconnect. The headphone cue always stays on the controller (ch 3–4).
 - **Library sources**: pick one or more folders (system folder picker, remembered across restarts) and/or "all music on this phone" (MediaStore).
 - **Keep the battery % / current-draw indicator** visible in the main UI (top bar), not only in diagnostics.
+- **Full screen**: immersive mode with system bars hidden (swipe to peek) and content drawn beside the camera cutout.
 
 ---
 
@@ -117,7 +124,7 @@ Build a throwaway **DiagnosticsScreen** that does only this:
 
 Engine:
 - Two decks. Load from the library, decode to RAM, play/pause, CUE (CDJ-style: set the cue when paused, hold to preview, return on release), and seek.
-- Channel faders, crossfader (selectable curve: smooth/sharp), a 3-band EQ per channel (or the number of bands the controller has), using biquad shelving/peaking with optional kill, and a one-knob filter (LPF one way, HPF the other, flat in the middle).
+- Channel faders, crossfader (selectable curve: smooth/sharp), a **2-band EQ (HIGH/LOW) plus GAIN** per channel, matching the hardware, using biquad shelving/peaking with optional kill, and a one-knob filter (LPF one way, HPF the other, flat in the middle).
 - Master bus → channels 1–2. Cue bus → channels 3–4. The cue bus carries the PFL-selected decks.
 - **Master routing (§0.2).** The engine always renders on the controller stream's callback (44.1 kHz), so the cue keeps the lowest latency.
   When the master is routed to the phone speaker or Bluetooth:
@@ -142,10 +149,12 @@ UI (landscape, phone-sized):
 - BPM detection on load, cached in Room.
 - SYNC: tempo match plus beat-phase align to the other deck, with a SHIFT+SYNC leader toggle.
 - Beatmatch-guide LEDs, if the hardware has them: drive the tempo/phase arrows from the BPM and phase difference.
-- Hot cues on pads (set / jump / SHIFT+pad = delete), stored per track.
-- Loops: auto-loop 1/2/4/8 beats on the pads, loop in/out, halve/double.
-- FX pads: echo, flanger, filter sweep (keep the DSP simple).
-- Sampler pads: one-shot samples loaded from a folder.
+- Hot cues on the 4 pads in HOT CUE mode (set / jump / SHIFT+pad = delete), stored per track.
+- Loops: LOOP toggles a 4-beat auto-loop, 1/2 and X2 halve/double it, SHIFT+1/2 = loop IN, SHIFT+X2 = loop OUT.
+- VINYL (SHIFT+LOOP) toggles vinyl/scratch mode for the jog wheel. SHIFT+jog = SEARCH (fast seek).
+- FX pads (SHIFT+HOT CUE mode): echo, flanger, filter sweep (keep the DSP simple).
+- STEMS pads: real stem separation is out of scope for v1. Use the pads as kill switches for EQ bands (low / high / filter / all) and say so in the UI.
+- Sampler pads (SHIFT+STEMS mode): one-shot samples loaded from a folder.
 - Pad mode buttons switch layers, and the pad LEDs reflect the current mode and state.
 
 **Checkpoint 3:** Every labeled control on the hardware does something sensible. LEDs mirror the app state.

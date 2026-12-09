@@ -1,12 +1,16 @@
-# Phase 1 (+ output picker and library): what to test on the phone
+# Phase 1b: what to test on the phone
+
+Phase 1b = Phase 1 (MIDI learn, mapping test, output picker, library) reworked to match the
+real MK2 layout from your photo, plus full-screen mode.
 
 Install the new APK over wireless ADB:
 
 ```sh
-adb install -r auxygen-phase1-debug.apk
+adb install -r auxygen-phase1b-debug.apk
 ```
 
-The app now opens on four tabs: **Library, Output, MIDI learn, Mapping test**.
+The app now runs **full screen** (no status or navigation bar; swipe in from an edge to show them briefly).
+It opens on four tabs: **Library, Output, MIDI learn, Mapping test**.
 The top bar shows the controller status and the **battery % / current draw** chip.
 **Long-press the "Auxygen" title** to open the old diagnostics screen (it's hidden now and stays in the app for good).
 
@@ -40,24 +44,42 @@ and fell back to the slow path (138 ms). The app now opens at the device's own r
 3. Check that the songs appear with the right title/artist/duration, and that search and sort work.
 4. Close and reopen the app: the folders should still be there.
 
-## 4. MIDI learn (about 10–15 minutes)
+## 4. MIDI learn (about 15 minutes, 110 steps)
 
-1. Open **MIDI learn**. It walks through every control: Deck A, then Deck B, then the mixer.
-2. Do what the prompt says. Buttons save themselves on release. Faders and knobs save once you've swept them
-   end to end. Jog wheels and the browse knob save once you've turned them both ways.
-3. With **Check each button's LED** on, the app lights the button you just pressed and asks
-   **"Did that button light up?"**. Answer Yes or No.
-4. If a control doesn't exist on your controller, tap **Not on my controller**.
-   If a step's label doesn't match your hardware, do your best guess or skip it, and tell me.
-5. For pads you only press pad 1 and pad 8 in each mode. Pads 2–7 are filled in automatically if the numbering is regular.
-6. Progress is saved after every step, so you can leave and come back.
-7. When finished, tap **Copy mapping JSON** and paste it into the chat. I'll bundle it into the app.
+The walk-through follows the labels printed on your controller: deck 1, then deck 2, then the centre.
+Secondary labels are **SHIFT functions**, and they get their own steps:
+
+| Button | With SHIFT held |
+|---|---|
+| LOOP | VINYL |
+| 1/2 | loop IN |
+| X2 | loop OUT |
+| HOT CUE | FX (pad mode) |
+| STEMS | SAMPLER (pad mode) |
+| jog wheel | SEARCH |
+| ▶/II, CUE, SYNC, LOAD, BROWSER, pads | whatever the hardware sends (recorded, used later) |
+
+1. Do what the prompt says. Buttons save on release. Faders and knobs save after a full sweep.
+   Jogs and the BROWSER knob save once you've turned them both ways.
+2. **SHIFT steps:** hold the deck's SHIFT, press the button, then let go. The SHIFT press itself is ignored.
+3. **LEDs:** with "Check each button's LED" on, the app lights the button you pressed and asks if it lit up.
+4. **Pads (4 per deck, 4 modes):** for each mode, the prompt tells you how to select it
+   (HOT CUE, SHIFT+HOT CUE for FX, STEMS, SHIFT+STEMS for SAMPLER). You press pad 1 and pad 4;
+   pads 2–3 are filled in automatically. If a pad sends the same message in every mode, you'll see
+   "Same message as…". Tap **Save anyway** and the app will track the mode itself.
+5. **Lights without buttons** (beat align FWD+ / REV− arrows, tempo arrows under the fader):
+   the app blinks LEDs one by one. Tap **That one!** when the right light blinks. It steps back a little
+   for your reaction time; use ◀ / ▶ until exactly that light is on, then **Yes, save this light**.
+6. Anything that's not on your controller or does nothing: **Not on my controller**.
+7. Progress saves after every step. When finished, tap **Copy mapping JSON** and paste it into the chat.
+
+(Any mapping you learned with the previous build is discarded, because the layout changed.)
 
 ## 5. Mapping test (checkpoint 1)
 
-Open **Mapping test** and touch every control. Its tile should flash and show the value
-(faders and knobs show a bar from 0 to 16383, jogs show a running total).
-**Unmapped messages** should stay at 0. Anything unmapped shows in amber on the right.
+The screen is laid out like the controller: **Deck 1 | Mixer | Deck 2**, with the live log on the right.
+Touch every control: its tile should flash and show the value. **Unmapped messages** should stay at 0.
+Tap **LEDs on**: every LED you saved should light, including the arrows. Then tap **off**.
 
 ## Report back
 
@@ -69,5 +91,6 @@ Open **Mapping test** and touch every control. Its tile should flash and show th
    - [ ] Speaker tone worked on: controller / phone speaker / Bluetooth?
    - [ ] Library found your songs (folder and/or all phone music)?
    - [ ] Mapping test: every control flashes the right tile, unmapped = 0?
-   - [ ] Which LEDs lit up during learning?
+   - [ ] Which LEDs lit up during learning? Did "LEDs on" light all of them?
+   - [ ] Full screen OK? Is anything cut off by the camera hole?
    - Was the detach 8 s after the first plug-in in Phase 0 you re-plugging, or did it drop by itself?
