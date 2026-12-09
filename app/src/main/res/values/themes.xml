@@ -1,5 +1,7 @@
 <resources>
     <style name="Theme.Auxygen" parent="android:Theme.Material.NoActionBar">
         <item name="android:windowBackground">#FF121212</item>
+        <item name="android:windowFullscreen">true</item>
+        <item name="android:windowLayoutInDisplayCutoutMode">always</item>
     </style>
 </resources>
