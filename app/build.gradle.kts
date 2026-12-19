@@ -15,8 +15,8 @@ android {
         applicationId = "com.auxygen.dj"
         minSdk = 34
         targetSdk = 37
-        versionCode = 3
-        versionName = "0.2.1-phase1b"
+        versionCode = 4
+        versionName = "0.3.0-phase2"
 
         ndk {
             // Pixel phones are arm64 only. Add x86_64 here if you ever want the emulator.
@@ -49,6 +49,11 @@ android {
         buildConfig = true
     }
 
+    testOptions {
+        // Robolectric renders the Compose screens in JVM tests (see DecksScreenTest).
+        unitTests.isIncludeAndroidResources = true
+    }
+
     externalNativeBuild {
         cmake {
             path = file("src/main/cpp/CMakeLists.txt")
@@ -74,4 +79,8 @@ dependencies {
     testImplementation(libs.junit)
     // android.jar stubs org.json; the real one is needed for JVM unit tests.
     testImplementation(libs.org.json)
+    testImplementation(libs.robolectric)
+    testImplementation(platform(libs.compose.bom))
+    testImplementation(libs.compose.ui.test.junit4)
+    debugImplementation(libs.compose.ui.test.manifest)
 }

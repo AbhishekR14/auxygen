@@ -34,6 +34,89 @@ object EngineBridge {
     fun midiCounters(): LongArray = nativeMidiCounters()
     fun nowNanos(): Long = nativeNowNanos()
 
+    // ------------------------------------------------------------ DJ engine (Phase 2)
+
+    /** Parameter ids; must match aux::ParamId in EngineCore.h. */
+    object P {
+        const val TEMPO = 0
+        const val GAIN = 1
+        const val EQ_HIGH = 2
+        const val EQ_LOW = 3
+        const val FILTER = 4
+        const val VOLUME = 5
+        const val TEMPO_RANGE = 6
+        const val KEY_LOCK = 7
+        const val VINYL = 8
+        const val PFL = 9
+        const val CROSSFADER = 100
+        const val XF_CURVE = 101
+        const val CUE_MIX = 102
+        const val MASTER_GAIN = 103
+        const val CUE_GAIN = 104
+        const val TEMPO_INVERT = 105
+    }
+
+    /** Deck commands; must match aux::CmdType. */
+    object Cmd {
+        const val PLAY = 0
+        const val CUE_DOWN = 1
+        const val CUE_UP = 2
+        const val TO_START = 3
+        const val JOG_TOUCH = 4
+        const val JOG_TICKS = 5
+        const val SEEK = 6
+    }
+
+    fun engineOpenMain(deviceId: Int, sampleRate: Int, channels: Int, exclusive: Boolean, bursts: Int): Int =
+        nativeEngineOpenMain(deviceId, sampleRate, channels, exclusive, bursts)
+    fun engineCloseMain() = nativeEngineCloseMain()
+    fun engineOpenSpeaker(deviceId: Int): Int = nativeEngineOpenSpeaker(deviceId)
+    fun engineCloseSpeaker() = nativeEngineCloseSpeaker()
+    fun engineSetRoute(toSpeaker: Boolean) = nativeEngineSetRoute(toSpeaker)
+    fun engineSetCueOffsetMs(ms: Float) = nativeEngineSetCueOffsetMs(ms)
+    fun engineStats(): EngineStats = EngineStats.from(nativeEngineStats())
+    fun setParam(id: Int, deck: Int, v: Float) = nativeSetParam(id, deck, v)
+    fun getParam(id: Int, deck: Int): Float = nativeGetParam(id, deck)
+    fun deckCommand(type: Int, deck: Int, i: Int = 0, kind: Int = 0, d: Double = 0.0): Boolean =
+        nativeDeckCommand(type, deck, i, kind, d)
+    fun setActionTable(flat: IntArray) = nativeSetActionTable(flat)
+
+    /** Blocking decode of an open file descriptor (still owned by the caller). Returns a handle or 0. */
+    fun decode(slot: Int, fd: Int, offset: Long, length: Long, targetRate: Int): Long =
+        nativeDecode(slot, fd, offset, length, targetRate)
+    fun decodeProgress(slot: Int): Float = nativeDecodeProgress(slot)
+    fun decodeCancel(slot: Int) = nativeDecodeCancel(slot)
+    fun decodeError(slot: Int): Int = nativeDecodeError(slot)
+    fun trackInfo(handle: Long): LongArray = nativeTrackInfo(handle)
+    fun trackWave(handle: Long): ByteArray = nativeTrackWave(handle)
+    fun trackFree(handle: Long) = nativeTrackFree(handle)
+    /** Gives the track to the deck; the engine owns it afterwards. handle 0 ejects. */
+    fun deckLoad(deck: Int, handle: Long, id: Long): Boolean = nativeDeckLoad(deck, handle, id)
+    fun collectGarbage(): Int = nativeCollectGarbage()
+    fun engineState(): EngineState = EngineState.from(nativeEngineState())
+
+    private external fun nativeEngineOpenMain(deviceId: Int, sampleRate: Int, channels: Int, exclusive: Boolean, bursts: Int): Int
+    private external fun nativeEngineCloseMain()
+    private external fun nativeEngineOpenSpeaker(deviceId: Int): Int
+    private external fun nativeEngineCloseSpeaker()
+    private external fun nativeEngineSetRoute(toSpeaker: Boolean)
+    private external fun nativeEngineSetCueOffsetMs(ms: Float)
+    private external fun nativeEngineStats(): LongArray
+    private external fun nativeSetParam(id: Int, deck: Int, v: Float)
+    private external fun nativeGetParam(id: Int, deck: Int): Float
+    private external fun nativeDeckCommand(type: Int, deck: Int, i: Int, kind: Int, d: Double): Boolean
+    private external fun nativeSetActionTable(flat: IntArray)
+    private external fun nativeDecode(slot: Int, fd: Int, offset: Long, length: Long, targetRate: Int): Long
+    private external fun nativeDecodeProgress(slot: Int): Float
+    private external fun nativeDecodeCancel(slot: Int)
+    private external fun nativeDecodeError(slot: Int): Int
+    private external fun nativeTrackInfo(handle: Long): LongArray
+    private external fun nativeTrackWave(handle: Long): ByteArray
+    private external fun nativeTrackFree(handle: Long)
+    private external fun nativeDeckLoad(deck: Int, handle: Long, id: Long): Boolean
+    private external fun nativeCollectGarbage(): Int
+    private external fun nativeEngineState(): DoubleArray
+
     private external fun nativeOpenStream(slot: Int, deviceId: Int, req: Int, sampleRate: Int, exclusive: Boolean): Int
     private external fun nativeCloseStream(slot: Int)
     private external fun nativeSetToneMask(slot: Int, mask: Int)
@@ -119,6 +202,92 @@ data class StreamStats(
             -881 -> "ErrorNoService"
             -880 -> "ErrorInvalidRate"
             else -> "code $code"
+        }
+    }
+}
+
+/** Mirror of aux::EngineStat in DjEngine.h. Keep the order in sync. */
+data class EngineStats(
+    val mainOpen: Boolean = false,
+    val mainRate: Int = 0,
+    val mainChannels: Int = 0,
+    val mainHwChannels: Int = 0,
+    val mainBurst: Int = 0,
+    val mainBuffer: Int = 0,
+    val mainXruns: Int = 0,
+    val mainLatencyMs: Double? = null,
+    val mainMmap: Boolean = false,
+    val mainExclusive: Boolean = false,
+    val spkOpen: Boolean = false,
+    val spkRate: Int = 0,
+    val spkBurst: Int = 0,
+    val spkXruns: Int = 0,
+    val spkLatencyMs: Double? = null,
+    val ringFill: Int = 0,
+    val ringTarget: Int = 0,
+    val spkUnderruns: Long = 0,
+    val cueDelayFrames: Int = 0,
+    val mainCallbacks: Long = 0,
+    val mainDisconnects: Long = 0,
+    val spkDisconnects: Long = 0,
+    val callbackMaxUs: Long = 0,
+    val routeToSpeaker: Boolean = false,
+    val engineRate: Int = 44100,
+) {
+    companion object {
+        fun from(v: LongArray) = EngineStats(
+            mainOpen = v[0] != 0L, mainRate = v[1].toInt(), mainChannels = v[2].toInt(), mainHwChannels = v[3].toInt(),
+            mainBurst = v[4].toInt(), mainBuffer = v[5].toInt(), mainXruns = v[6].toInt(),
+            mainLatencyMs = if (v[7] < 0) null else v[7] / 1000.0, mainMmap = v[8] != 0L, mainExclusive = v[9] != 0L,
+            spkOpen = v[10] != 0L, spkRate = v[11].toInt(), spkBurst = v[12].toInt(), spkXruns = v[13].toInt(),
+            spkLatencyMs = if (v[14] < 0) null else v[14] / 1000.0, ringFill = v[15].toInt(), ringTarget = v[16].toInt(),
+            spkUnderruns = v[17], cueDelayFrames = v[18].toInt(), mainCallbacks = v[19], mainDisconnects = v[20],
+            spkDisconnects = v[21], callbackMaxUs = v[22], routeToSpeaker = v[23] != 0L, engineRate = v[24].toInt(),
+        )
+    }
+}
+
+/** Live state of one deck, read from native ~30 times a second. */
+data class DeckLive(
+    val pos: Double = 0.0,
+    val cue: Double = 0.0,
+    val frames: Long = 0,
+    val rate: Float = 0f,
+    val trackRate: Int = 0,
+    val playing: Boolean = false,
+    val previewing: Boolean = false,
+    val scratching: Boolean = false,
+    val keyLockActive: Boolean = false,
+    val trackId: Long = 0,
+    val peak: Float = 0f,
+    val tempoRate: Float = 1f,
+) {
+    val seconds: Double get() = if (trackRate > 0) pos / trackRate else 0.0
+    val durationSeconds: Double get() = if (trackRate > 0) frames.toDouble() / trackRate else 0.0
+}
+
+data class EngineState(
+    val decks: List<DeckLive> = listOf(DeckLive(), DeckLive()),
+    val masterPeak: Float = 0f,
+    val cuePeak: Float = 0f,
+    val limiterGain: Float = 1f,
+    val midiActions: Long = 0,
+) {
+    companion object {
+        private const val F = 12
+
+        fun from(v: DoubleArray): EngineState {
+            val decks = (0 until 2).map { d ->
+                val o = d * F
+                DeckLive(
+                    pos = v[o], cue = v[o + 1], frames = v[o + 2].toLong(), rate = v[o + 3].toFloat(),
+                    trackRate = v[o + 4].toInt(), playing = v[o + 5] != 0.0, previewing = v[o + 6] != 0.0,
+                    scratching = v[o + 7] != 0.0, keyLockActive = v[o + 8] != 0.0, trackId = v[o + 9].toLong(),
+                    peak = v[o + 10].toFloat(), tempoRate = v[o + 11].toFloat(),
+                )
+            }
+            val g = 2 * F
+            return EngineState(decks, v[g].toFloat(), v[g + 1].toFloat(), v[g + 2].toFloat(), v[g + 3].toLong())
         }
     }
 }

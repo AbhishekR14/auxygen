@@ -2,6 +2,7 @@ package com.auxygen.dj.midi
 
 import android.content.Context
 import com.auxygen.dj.DiagLog
+import com.auxygen.dj.engine.EngineActions
 import com.auxygen.dj.engine.EngineBridge
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -16,7 +17,7 @@ class MappingStore(private val context: Context) {
     private val _mapping = MutableStateFlow(ControllerMapping())
     val mapping: StateFlow<ControllerMapping> = _mapping
 
-    /** Where the current mapping came from: "learned", "bundled" or "none". */
+    /** Where the current mapping came from: "learned", "bundled" (the starter map) or "none". */
     var source: String = "none"
         private set
 
@@ -41,6 +42,7 @@ class MappingStore(private val context: Context) {
     fun set(m: ControllerMapping, persist: Boolean = true) {
         _mapping.value = m
         EngineBridge.mappingLoad(m.toFlat())
+        EngineBridge.setActionTable(EngineActions.table(m))
         if (persist) {
             file.parentFile?.mkdirs()
             file.writeText(m.toJson())

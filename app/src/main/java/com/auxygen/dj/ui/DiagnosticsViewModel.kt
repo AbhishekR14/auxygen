@@ -366,6 +366,25 @@ class DiagnosticsViewModel(app: Application) : AndroidViewModel(app) {
         appendLine("--- Audio outputs ---")
         _audio.value.outputs.forEach { appendLine(it.describe()) }
         appendLine()
+        appendLine("--- DJ engine (last seen running) ---")
+        val decks = getApplication<Application>().app.decks
+        val es = decks.lastRunningStats
+        if (es == null) appendLine("(no engine stream has run yet)") else {
+            appendLine(decks.lastRunningStatus)
+            appendLine(
+                "main: open=${es.mainOpen} rate=${es.mainRate} ch=${es.mainChannels}/${es.mainHwChannels} burst=${es.mainBurst} " +
+                    "buffer=${es.mainBuffer} latency=${es.mainLatencyMs?.let { "%.1f ms".format(it) } ?: "?"} mmap=${es.mainMmap} " +
+                    "exclusive=${es.mainExclusive} xruns=${es.mainXruns} disconnects=${es.mainDisconnects}",
+            )
+            appendLine(
+                "speaker: open=${es.spkOpen} rate=${es.spkRate} burst=${es.spkBurst} latency=${es.spkLatencyMs?.let { "%.1f ms".format(it) } ?: "?"} " +
+                    "xruns=${es.spkXruns} ring=${es.ringFill}/${es.ringTarget} underruns=${es.spkUnderruns} cueDelay=${es.cueDelayFrames} frames",
+            )
+            appendLine("engine rate=${es.engineRate} callback max=${es.callbackMaxUs} µs route→speaker=${es.routeToSpeaker}")
+        }
+        appendLine("settings: ${decks.settings.value}")
+        appendLine("mapping: ${mappings.source} (${mappings.mapping.value.controls.size} controls)")
+        appendLine()
         val a = _audio.value
         appendLine("--- Test stream (${a.mode.label}) ---")
         appendLine(a.openResult.ifEmpty { "(not opened)" })

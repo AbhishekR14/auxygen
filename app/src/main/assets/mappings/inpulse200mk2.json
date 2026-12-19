@@ -1,0 +1,547 @@
+{
+  "device": "DJControl Inpulse 200 Mk2 (starter map, not yet confirmed)",
+  "schema": 2,
+  "starter": true,
+  "controls": [
+    {
+      "id": "deckA.play",
+      "name": "Deck 1 ▶/II (PLAY)",
+      "msg": "note",
+      "channel": 2,
+      "number": 7,
+      "behaviour": "button",
+      "inferred": true
+    },
+    {
+      "id": "deckA.cue",
+      "name": "Deck 1 CUE",
+      "msg": "note",
+      "channel": 2,
+      "number": 6,
+      "behaviour": "button",
+      "inferred": true
+    },
+    {
+      "id": "deckA.sync",
+      "name": "Deck 1 SYNC",
+      "msg": "note",
+      "channel": 2,
+      "number": 5,
+      "behaviour": "button",
+      "inferred": true
+    },
+    {
+      "id": "deckA.shift.play",
+      "name": "Deck 1 SHIFT + ▶/II",
+      "msg": "note",
+      "channel": 5,
+      "number": 7,
+      "behaviour": "button",
+      "inferred": true
+    },
+    {
+      "id": "deckA.shift.cue",
+      "name": "Deck 1 SHIFT + CUE",
+      "msg": "note",
+      "channel": 5,
+      "number": 6,
+      "behaviour": "button",
+      "inferred": true
+    },
+    {
+      "id": "deckA.shift.sync",
+      "name": "Deck 1 SHIFT + SYNC",
+      "msg": "note",
+      "channel": 5,
+      "number": 5,
+      "behaviour": "button",
+      "inferred": true
+    },
+    {
+      "id": "deckA.hotcue.pad1",
+      "name": "Deck 1 HOT CUE pad 1",
+      "msg": "note",
+      "channel": 7,
+      "number": 0,
+      "behaviour": "button",
+      "inferred": true
+    },
+    {
+      "id": "deckA.hotcue.shift.pad1",
+      "name": "Deck 1 HOT CUE SHIFT + pad 1",
+      "msg": "note",
+      "channel": 7,
+      "number": 8,
+      "behaviour": "button",
+      "inferred": true
+    },
+    {
+      "id": "deckA.hotcue.pad2",
+      "name": "Deck 1 HOT CUE pad 2",
+      "msg": "note",
+      "channel": 7,
+      "number": 1,
+      "behaviour": "button",
+      "inferred": true
+    },
+    {
+      "id": "deckA.hotcue.shift.pad2",
+      "name": "Deck 1 HOT CUE SHIFT + pad 2",
+      "msg": "note",
+      "channel": 7,
+      "number": 9,
+      "behaviour": "button",
+      "inferred": true
+    },
+    {
+      "id": "deckA.hotcue.pad3",
+      "name": "Deck 1 HOT CUE pad 3",
+      "msg": "note",
+      "channel": 7,
+      "number": 2,
+      "behaviour": "button",
+      "inferred": true
+    },
+    {
+      "id": "deckA.hotcue.shift.pad3",
+      "name": "Deck 1 HOT CUE SHIFT + pad 3",
+      "msg": "note",
+      "channel": 7,
+      "number": 10,
+      "behaviour": "button",
+      "inferred": true
+    },
+    {
+      "id": "deckA.hotcue.pad4",
+      "name": "Deck 1 HOT CUE pad 4",
+      "msg": "note",
+      "channel": 7,
+      "number": 3,
+      "behaviour": "button",
+      "inferred": true
+    },
+    {
+      "id": "deckA.hotcue.shift.pad4",
+      "name": "Deck 1 HOT CUE SHIFT + pad 4",
+      "msg": "note",
+      "channel": 7,
+      "number": 11,
+      "behaviour": "button",
+      "inferred": true
+    },
+    {
+      "id": "deckA.jog.touch",
+      "name": "Deck 1 jog touch",
+      "msg": "note",
+      "channel": 2,
+      "number": 8,
+      "behaviour": "button",
+      "inferred": true
+    },
+    {
+      "id": "deckA.jog.turnTop",
+      "name": "Deck 1 jog turn (top)",
+      "msg": "cc",
+      "channel": 2,
+      "number": 10,
+      "behaviour": "relative2c",
+      "inferred": true
+    },
+    {
+      "id": "deckA.jog.turnSide",
+      "name": "Deck 1 jog turn (side)",
+      "msg": "cc",
+      "channel": 2,
+      "number": 9,
+      "behaviour": "relative2c",
+      "inferred": true
+    },
+    {
+      "id": "deckA.shift.jog.search",
+      "name": "Deck 1 SEARCH (SHIFT + jog)",
+      "msg": "cc",
+      "channel": 5,
+      "number": 10,
+      "behaviour": "relative2c",
+      "inferred": true
+    },
+    {
+      "id": "deckA.tempo",
+      "name": "Deck 1 TEMPO fader",
+      "msg": "cc",
+      "channel": 2,
+      "number": 8,
+      "behaviour": "absolute14",
+      "inferred": true,
+      "lsb": 40,
+      "lsbFirst": false
+    },
+    {
+      "id": "deckA.load",
+      "name": "Deck 1 LOAD",
+      "msg": "note",
+      "channel": 2,
+      "number": 13,
+      "behaviour": "button",
+      "inferred": true
+    },
+    {
+      "id": "deckA.gain",
+      "name": "Deck 1 GAIN",
+      "msg": "cc",
+      "channel": 2,
+      "number": 5,
+      "behaviour": "absolute14",
+      "inferred": true,
+      "lsb": 37,
+      "lsbFirst": false
+    },
+    {
+      "id": "deckA.eqHigh",
+      "name": "Deck 1 HIGH",
+      "msg": "cc",
+      "channel": 2,
+      "number": 4,
+      "behaviour": "absolute14",
+      "inferred": true,
+      "lsb": 36,
+      "lsbFirst": false
+    },
+    {
+      "id": "deckA.eqLow",
+      "name": "Deck 1 LOW",
+      "msg": "cc",
+      "channel": 2,
+      "number": 2,
+      "behaviour": "absolute14",
+      "inferred": true,
+      "lsb": 34,
+      "lsbFirst": false
+    },
+    {
+      "id": "deckA.filter",
+      "name": "Deck 1 FILTER",
+      "msg": "cc",
+      "channel": 2,
+      "number": 1,
+      "behaviour": "absolute14",
+      "inferred": true,
+      "lsb": 33,
+      "lsbFirst": false
+    },
+    {
+      "id": "deckA.pfl",
+      "name": "Deck 1 headphone cue 🎧",
+      "msg": "note",
+      "channel": 2,
+      "number": 12,
+      "behaviour": "button",
+      "inferred": true
+    },
+    {
+      "id": "deckA.volume",
+      "name": "Deck 1 channel fader",
+      "msg": "cc",
+      "channel": 2,
+      "number": 0,
+      "behaviour": "absolute14",
+      "inferred": true,
+      "lsb": 32,
+      "lsbFirst": false
+    },
+    {
+      "id": "deckB.play",
+      "name": "Deck 2 ▶/II (PLAY)",
+      "msg": "note",
+      "channel": 3,
+      "number": 7,
+      "behaviour": "button",
+      "inferred": true
+    },
+    {
+      "id": "deckB.cue",
+      "name": "Deck 2 CUE",
+      "msg": "note",
+      "channel": 3,
+      "number": 6,
+      "behaviour": "button",
+      "inferred": true
+    },
+    {
+      "id": "deckB.sync",
+      "name": "Deck 2 SYNC",
+      "msg": "note",
+      "channel": 3,
+      "number": 5,
+      "behaviour": "button",
+      "inferred": true
+    },
+    {
+      "id": "deckB.shift.play",
+      "name": "Deck 2 SHIFT + ▶/II",
+      "msg": "note",
+      "channel": 6,
+      "number": 7,
+      "behaviour": "button",
+      "inferred": true
+    },
+    {
+      "id": "deckB.shift.cue",
+      "name": "Deck 2 SHIFT + CUE",
+      "msg": "note",
+      "channel": 6,
+      "number": 6,
+      "behaviour": "button",
+      "inferred": true
+    },
+    {
+      "id": "deckB.shift.sync",
+      "name": "Deck 2 SHIFT + SYNC",
+      "msg": "note",
+      "channel": 6,
+      "number": 5,
+      "behaviour": "button",
+      "inferred": true
+    },
+    {
+      "id": "deckB.hotcue.pad1",
+      "name": "Deck 2 HOT CUE pad 1",
+      "msg": "note",
+      "channel": 8,
+      "number": 0,
+      "behaviour": "button",
+      "inferred": true
+    },
+    {
+      "id": "deckB.hotcue.shift.pad1",
+      "name": "Deck 2 HOT CUE SHIFT + pad 1",
+      "msg": "note",
+      "channel": 8,
+      "number": 8,
+      "behaviour": "button",
+      "inferred": true
+    },
+    {
+      "id": "deckB.hotcue.pad2",
+      "name": "Deck 2 HOT CUE pad 2",
+      "msg": "note",
+      "channel": 8,
+      "number": 1,
+      "behaviour": "button",
+      "inferred": true
+    },
+    {
+      "id": "deckB.hotcue.shift.pad2",
+      "name": "Deck 2 HOT CUE SHIFT + pad 2",
+      "msg": "note",
+      "channel": 8,
+      "number": 9,
+      "behaviour": "button",
+      "inferred": true
+    },
+    {
+      "id": "deckB.hotcue.pad3",
+      "name": "Deck 2 HOT CUE pad 3",
+      "msg": "note",
+      "channel": 8,
+      "number": 2,
+      "behaviour": "button",
+      "inferred": true
+    },
+    {
+      "id": "deckB.hotcue.shift.pad3",
+      "name": "Deck 2 HOT CUE SHIFT + pad 3",
+      "msg": "note",
+      "channel": 8,
+      "number": 10,
+      "behaviour": "button",
+      "inferred": true
+    },
+    {
+      "id": "deckB.hotcue.pad4",
+      "name": "Deck 2 HOT CUE pad 4",
+      "msg": "note",
+      "channel": 8,
+      "number": 3,
+      "behaviour": "button",
+      "inferred": true
+    },
+    {
+      "id": "deckB.hotcue.shift.pad4",
+      "name": "Deck 2 HOT CUE SHIFT + pad 4",
+      "msg": "note",
+      "channel": 8,
+      "number": 11,
+      "behaviour": "button",
+      "inferred": true
+    },
+    {
+      "id": "deckB.jog.touch",
+      "name": "Deck 2 jog touch",
+      "msg": "note",
+      "channel": 3,
+      "number": 8,
+      "behaviour": "button",
+      "inferred": true
+    },
+    {
+      "id": "deckB.jog.turnTop",
+      "name": "Deck 2 jog turn (top)",
+      "msg": "cc",
+      "channel": 3,
+      "number": 10,
+      "behaviour": "relative2c",
+      "inferred": true
+    },
+    {
+      "id": "deckB.jog.turnSide",
+      "name": "Deck 2 jog turn (side)",
+      "msg": "cc",
+      "channel": 3,
+      "number": 9,
+      "behaviour": "relative2c",
+      "inferred": true
+    },
+    {
+      "id": "deckB.shift.jog.search",
+      "name": "Deck 2 SEARCH (SHIFT + jog)",
+      "msg": "cc",
+      "channel": 6,
+      "number": 10,
+      "behaviour": "relative2c",
+      "inferred": true
+    },
+    {
+      "id": "deckB.tempo",
+      "name": "Deck 2 TEMPO fader",
+      "msg": "cc",
+      "channel": 3,
+      "number": 8,
+      "behaviour": "absolute14",
+      "inferred": true,
+      "lsb": 40,
+      "lsbFirst": false
+    },
+    {
+      "id": "deckB.load",
+      "name": "Deck 2 LOAD",
+      "msg": "note",
+      "channel": 3,
+      "number": 13,
+      "behaviour": "button",
+      "inferred": true
+    },
+    {
+      "id": "deckB.gain",
+      "name": "Deck 2 GAIN",
+      "msg": "cc",
+      "channel": 3,
+      "number": 5,
+      "behaviour": "absolute14",
+      "inferred": true,
+      "lsb": 37,
+      "lsbFirst": false
+    },
+    {
+      "id": "deckB.eqHigh",
+      "name": "Deck 2 HIGH",
+      "msg": "cc",
+      "channel": 3,
+      "number": 4,
+      "behaviour": "absolute14",
+      "inferred": true,
+      "lsb": 36,
+      "lsbFirst": false
+    },
+    {
+      "id": "deckB.eqLow",
+      "name": "Deck 2 LOW",
+      "msg": "cc",
+      "channel": 3,
+      "number": 2,
+      "behaviour": "absolute14",
+      "inferred": true,
+      "lsb": 34,
+      "lsbFirst": false
+    },
+    {
+      "id": "deckB.filter",
+      "name": "Deck 2 FILTER",
+      "msg": "cc",
+      "channel": 3,
+      "number": 1,
+      "behaviour": "absolute14",
+      "inferred": true,
+      "lsb": 33,
+      "lsbFirst": false
+    },
+    {
+      "id": "deckB.pfl",
+      "name": "Deck 2 headphone cue 🎧",
+      "msg": "note",
+      "channel": 3,
+      "number": 12,
+      "behaviour": "button",
+      "inferred": true
+    },
+    {
+      "id": "deckB.volume",
+      "name": "Deck 2 channel fader",
+      "msg": "cc",
+      "channel": 3,
+      "number": 0,
+      "behaviour": "absolute14",
+      "inferred": true,
+      "lsb": 32,
+      "lsbFirst": false
+    },
+    {
+      "id": "mixer.crossfader",
+      "name": "Crossfader",
+      "msg": "cc",
+      "channel": 1,
+      "number": 0,
+      "behaviour": "absolute14",
+      "inferred": true,
+      "lsb": 32,
+      "lsbFirst": false
+    },
+    {
+      "id": "mixer.browse.turn",
+      "name": "BROWSER turn",
+      "msg": "cc",
+      "channel": 1,
+      "number": 1,
+      "behaviour": "relative2c",
+      "inferred": true
+    },
+    {
+      "id": "mixer.browse.push",
+      "name": "BROWSER push",
+      "msg": "note",
+      "channel": 1,
+      "number": 0,
+      "behaviour": "button",
+      "inferred": true
+    },
+    {
+      "id": "mixer.shift.browse.turn",
+      "name": "SHIFT + BROWSER turn",
+      "msg": "cc",
+      "channel": 4,
+      "number": 1,
+      "behaviour": "relative2c",
+      "inferred": true
+    },
+    {
+      "id": "mixer.shift.browse.push",
+      "name": "SHIFT + BROWSER push",
+      "msg": "note",
+      "channel": 4,
+      "number": 0,
+      "behaviour": "button",
+      "inferred": true
+    }
+  ],
+  "skipped": []
+}
