@@ -78,7 +78,7 @@ void MidiIO::readLoop() {
                 received_.fetch_add(1, std::memory_order_relaxed);
                 Resolved r;
                 if (!mapping_.resolve(m, r)) return;  // first half of a 14-bit pair
-                // Phase 2: mapped events also go to the engine's command queue here.
+                if (r.control >= 0 && sink_) sink_(sinkCtx_, r.control, r.value);
                 if (!logQueue_.push(MidiEvent{m, r.control, r.value})) {
                     dropped_.fetch_add(1, std::memory_order_relaxed);
                 }

@@ -31,7 +31,10 @@ EngineCore::EngineCore() {
 }
 
 void EngineCore::setSampleRate(int32_t sr) {
-    sr_ = sr > 0 ? sr : 44100;
+    sr = sr > 0 ? sr : 44100;
+    if (sr == sr_ && configured_) return;
+    configured_ = true;
+    sr_ = sr;
     for (int d = 0; d < kDecks; ++d) {
         decks_[d].setSampleRate(sr_);
         strips_[d].setSampleRate(static_cast<float>(sr_));
