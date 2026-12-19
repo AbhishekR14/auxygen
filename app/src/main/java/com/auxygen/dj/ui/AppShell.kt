@@ -18,6 +18,7 @@ import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -39,9 +40,10 @@ import com.auxygen.dj.app
 fun AppShell() {
     var showDiagnostics by rememberSaveable { mutableStateOf(false) }
     var tab by rememberSaveable { mutableIntStateOf(0) }
-    val tabs = listOf("Library", "Output", "MIDI learn", "Mapping test")
+    val tabs = listOf("Decks", "Library", "Output", "MIDI learn", "Mapping test")
 
     // ViewModels live as long as the activity, so switching tabs keeps their state.
+    val decks: DecksViewModel = viewModel()
     val diagnostics: DiagnosticsViewModel = viewModel()
     val library: LibraryViewModel = viewModel()
     val output: OutputViewModel = viewModel()
@@ -49,6 +51,14 @@ fun AppShell() {
     val mapTest: MappingTestViewModel = viewModel()
 
     BackHandler(enabled = showDiagnostics) { showDiagnostics = false }
+
+    // Diagnostics opens its own test streams on the sound cards: the engine steps aside meanwhile.
+    val ctx = LocalContext.current
+    DisposableEffect(showDiagnostics) {
+        val held = showDiagnostics  // capture: onDispose must see the value this effect started with
+        if (held) ctx.app.decks.hold()
+        onDispose { if (held) ctx.app.decks.release() }
+    }
 
     Column(Modifier.fillMaxSize()) {
         // ------------- top bar
@@ -74,12 +84,13 @@ fun AppShell() {
             PrimaryTabRow(selectedTabIndex = tab) {
                 tabs.forEachIndexed { i, t -> Tab(selected = tab == i, onClick = { tab = i }, text = { Text(t) }) }
             }
-            Column(Modifier.fillMaxSize().padding(horizontal = 12.dp, vertical = 8.dp)) {
+            Column(Modifier.fillMaxSize().padding(horizontal = if (tab == 0) 4.dp else 12.dp, vertical = if (tab == 0) 2.dp else 8.dp)) {
                 when (tab) {
-                    0 -> LibraryScreen(library)
-                    1 -> OutputScreen(output)
-                    2 -> MidiLearnScreen(learn)
-                    3 -> MappingTestScreen(mapTest)
+                    0 -> DecksScreen(decks)
+                    1 -> LibraryScreen(library)
+                    2 -> OutputScreen(output)
+                    3 -> MidiLearnScreen(learn)
+                    4 -> MappingTestScreen(mapTest)
                 }
             }
         }

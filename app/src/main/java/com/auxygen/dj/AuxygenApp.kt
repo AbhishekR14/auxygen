@@ -4,6 +4,7 @@ import android.app.Application
 import com.auxygen.dj.audio.AudioDeviceFinder
 import com.auxygen.dj.audio.OutputSettings
 import com.auxygen.dj.audio.UsbPowerMonitor
+import com.auxygen.dj.engine.DeckEngine
 import com.auxygen.dj.library.LibraryRepository
 import com.auxygen.dj.midi.ControllerManager
 import com.auxygen.dj.midi.MappingStore
@@ -23,6 +24,7 @@ class AuxygenApp : Application() {
     lateinit var audioDevices: AudioDeviceFinder private set
     lateinit var library: LibraryRepository private set
     lateinit var outputs: OutputSettings private set
+    lateinit var decks: DeckEngine private set
 
     override fun onCreate() {
         super.onCreate()
@@ -40,6 +42,7 @@ class AuxygenApp : Application() {
             onAdded = { e -> if (e.isInpulse && controller.openName == null) controller.open(e) {} },
             onRemoved = {},
         )
+        decks = DeckEngine(this, appScope, audioDevices, outputs, controller, mappings, midiHub).also { it.start() }
     }
 }
 

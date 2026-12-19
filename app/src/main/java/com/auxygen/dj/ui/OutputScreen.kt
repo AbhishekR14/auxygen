@@ -109,7 +109,8 @@ class OutputViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Plays 440 Hz on the chosen speaker output. */
     fun testMaster() {
-        stopTest()
+        stopTones()
+        holdEngine()
         val target = settings.resolve(_state.value.outputs)
         if (target == null) {
             _state.update { it.copy(result = "The chosen output isn't connected right now.") }
@@ -126,13 +127,23 @@ class OutputViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Plays 880 Hz on the controller's headphone channels (3–4). */
     fun testPhones() {
-        stopTest()
+        stopTones()
+        holdEngine()
         val r = openUsb()
         if (r == 0) { EngineBridge.setLevel(EngineBridge.SLOT_USB, 0.1f); EngineBridge.setToneMask(EngineBridge.SLOT_USB, 0b1100) }
         _state.update { it.copy(testing = if (r == 0) "phones" else null, result = if (r == -1) "Controller not connected" else "Headphone test: ${StreamStats.resultName(r)}") }
     }
 
+    // The DJ engine owns the sound cards; the tone tests borrow them and give them back.
+    private var holding = false
+    private fun holdEngine() { if (!holding) { holding = true; getApplication<Application>().app.decks.hold() } }
+
     fun stopTest() {
+        stopTones()
+        if (holding) { holding = false; getApplication<Application>().app.decks.release() }
+    }
+
+    private fun stopTones() {
         EngineBridge.setToneMask(EngineBridge.SLOT_USB, 0)
         EngineBridge.setToneMask(EngineBridge.SLOT_PHONE, 0)
         EngineBridge.closeStream(EngineBridge.SLOT_USB)

@@ -58,6 +58,12 @@ class MappingTestViewModel(app: Application) : AndroidViewModel(app) {
     private val store = app.app.mappings
 
     /** Turn every learned LED (buttons and lights-only) on or off, to check the addresses. */
+    /** "learned", "bundled" (starter map) or "none". */
+    fun source(): String = store.source
+
+    /** Drops the learned mapping and goes back to the starter map shipped with the app. */
+    fun useStarter() = store.reset()
+
     fun allLeds(on: Boolean) = viewModelScope.launch {
         for (c in store.mapping.value.controls) {
             val l = c.led ?: continue
@@ -118,6 +124,15 @@ fun MappingTestScreen(vm: MappingTestViewModel) {
         Spacer(Modifier.width(10.dp))
         Column(Modifier.weight(0.8f).fillMaxHeight()) {
             Text("Unmapped messages: ${s.unmapped}", color = if (s.unmapped > 0) Color(0xFFFFB300) else Color.Unspecified, fontSize = 12.sp)
+            val src = vm.source()
+            Text(
+                if (src == "bundled") "Using the starter map (guessed from the MK1, check every control)"
+                else "Using your learned map",
+                fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            if (src != "bundled") {
+                androidx.compose.material3.TextButton(onClick = { vm.useStarter() }) { Text("Use starter map instead", fontSize = 11.sp) }
+            }
             val leds = s.mapping.controls.count { it.led != null }
             Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 androidx.compose.material3.OutlinedButton(onClick = { vm.allLeds(true) }) { Text("$leds LEDs on", fontSize = 11.sp) }
