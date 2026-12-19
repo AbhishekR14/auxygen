@@ -37,6 +37,10 @@ public:
 
     Mapping& mapping() { return mapping_; }
 
+    // Mapped controls also go straight to the engine from the MIDI thread (set once at start-up).
+    using ControlSink = void (*)(void* ctx, int32_t control, int32_t value);
+    void setControlSink(ControlSink fn, void* ctx) { sinkCtx_ = ctx; sink_ = fn; }
+
     int64_t received() const { return received_.load(); }
     int64_t dropped() const { return dropped_.load(); }
 
@@ -51,6 +55,8 @@ private:
     std::mutex sendLock_;
     std::atomic<int64_t> received_{0};
     std::atomic<int64_t> dropped_{0};
+    ControlSink sink_ = nullptr;
+    void* sinkCtx_ = nullptr;
     MidiParser parser_;
     Mapping mapping_;
     SpscQueue<MidiEvent, 8192> logQueue_;

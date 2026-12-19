@@ -109,6 +109,7 @@ private:
     void apply(const Cmd& c);
 
     int32_t sr_ = 44100;
+    bool configured_ = false;
     Deck decks_[kDecks];
     ChannelStrip strips_[kDecks];
     Limiter limiter_;
