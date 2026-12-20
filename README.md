@@ -35,7 +35,12 @@ The controller uses the phone's only USB-C port, so deploy over Wi-Fi:
 ```sh
 ./scripts/host_tests.sh           # native MIDI parser + mapping resolver (g++)
 ./gradlew testDebugUnitTest       # Kotlin unit tests (MIDI learn detection, mapping table)
+./scripts/virtual_inpulse.sh      # scripted mix on a virtual Inpulse 200 MK2, writes WAVs
 ```
+
+No controller at hand? The virtual Inpulse sends the MK2's MIDI through the real parser, starter
+map and DJ engine. See [docs/SPOTIFY.md](docs/SPOTIFY.md#testing-without-the-controller), which also
+explains why Spotify can't be mixed in this app.
 
 ## Test procedures on the phone
 
