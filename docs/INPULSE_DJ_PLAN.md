@@ -74,7 +74,7 @@ Testing without the phone (there is no Android emulator in the cloud sandbox):
   fake speaker and the Inpulse's USB sound card. It covers: adding a folder and seeing it on the
   Decks tab; load, play, CUE, eject and search from the screen; browse, load and play from the
   controller; unplugging and replugging the controller; settings; and every tab, including
-  Diagnostics. Screenshots of each step go to `app/build/screenshots/app-*.png`.
+  Diagnostics, and the Spotify tab. Screenshots of each step go to `app/build/screenshots/app-*.png`.
 - Still phone-only: real sound, USB MIDI and LEDs, and decoding real audio files.
 
 ---

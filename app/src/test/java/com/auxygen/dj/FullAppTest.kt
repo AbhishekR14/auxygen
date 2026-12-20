@@ -279,6 +279,7 @@ class FullAppTest {
 
     @Test fun everyTabOpens() {
         waitFor("engine running") { engine.mainDevice != 0 }
+        tab("Spotify"); waitFor("Spotify tab, signed out") { shows("Spotify remote mode") && shows("Connect Spotify") }; shot("9-spotify")
         tab("Output"); waitFor("Output tab") { shows("Speakers (master mix) play through") }; shot("9-output")
         tab("MIDI learn"); waitFor("MIDI learn tab") { shows("learned", substring = true) }; shot("10-learn")
         tab("Mapping test"); waitFor("Mapping test tab") { shows("starter map", substring = true) }; shot("11-mapping-test")

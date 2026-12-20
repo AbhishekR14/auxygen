@@ -3,7 +3,9 @@
 A personal Android DJ app for the **Hercules DJControl Inpulse 200 MK2** on a Pixel phone.
 The full build plan is in [docs/INPULSE_DJ_PLAN.md](docs/INPULSE_DJ_PLAN.md).
 
-**Status: Phase 1b: MIDI mapping matched to the real MK2 layout, output picker, music library, full screen.** Long-press the title for diagnostics.
+**Status: 0.4.0: Phase 2 (two-deck DJ engine, Decks screen, starter controller map) and Spotify remote mode, waiting for the phone test.** Long-press the title for diagnostics.
+
+Everything done so far, with install, controller and Spotify setup: [docs/WHATS_NEW.md](docs/WHATS_NEW.md).
 
 **Spotify remote mode:** the **Spotify** tab lets the controller play, skip, seek and pick playlists in the
 Spotify app (Premium needed; no mixing). Setup and test steps: [docs/SPOTIFY.md](docs/SPOTIFY.md#spotify-remote-mode-built-in).
@@ -36,8 +38,8 @@ The controller uses the phone's only USB-C port, so deploy over Wi-Fi:
 ## Tests
 
 ```sh
-./scripts/host_tests.sh           # native MIDI parser + mapping resolver (g++)
-./gradlew testDebugUnitTest       # Kotlin unit tests (MIDI learn, mapping, Spotify remote mode, screens)
+./scripts/host_tests.sh           # native MIDI parser, mapping resolver, DJ engine, resampler (g++)
+./gradlew testDebugUnitTest       # Kotlin tests, including the full-app test (FullAppTest)
 ./scripts/virtual_inpulse.sh      # scripted mix on a virtual Inpulse 200 MK2, writes WAVs
 ```
 
@@ -49,3 +51,5 @@ explains why Spotify can't be mixed in this app.
 
 - Phase 0: [docs/PHASE0_TESTING.md](docs/PHASE0_TESTING.md)
 - Phase 1b (MIDI learn, mapping test, output picker, library): [docs/PHASE1B_TESTING.md](docs/PHASE1B_TESTING.md)
+- Phase 2 (controller setup, decks, Checkpoint 2): [docs/PHASE2_TESTING.md](docs/PHASE2_TESTING.md)
+- Spotify remote mode: [docs/SPOTIFY.md](docs/SPOTIFY.md#test-it-on-the-phone-about-5-minutes)

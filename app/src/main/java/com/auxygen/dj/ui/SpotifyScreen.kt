@@ -156,7 +156,7 @@ private fun SetupPane(s: SpotifyState, a: SpotifyActions) {
                     .background(Color(0xFF263238), RoundedCornerShape(4.dp)).padding(horizontal = 6.dp, vertical = 2.dp),
             )
             Step(3, "Under User Management, add your Spotify account's email.")
-            Step(4, "Copy the app's Client ID below and tap Connect.")
+            Step(4, "Paste the app's Client ID into the Client ID box and tap Connect Spotify.")
         }
         Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             var id by remember(s.clientId) { mutableStateOf(s.clientId) }
