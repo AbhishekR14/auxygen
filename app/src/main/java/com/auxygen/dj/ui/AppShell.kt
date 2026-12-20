@@ -110,9 +110,13 @@ private fun PowerChip() {
     val ctx = LocalContext.current
     val p by ctx.app.usbPower.state.collectAsStateWithLifecycle()
     val s = p ?: return
+    if (s.batteryPct !in 0..100) return  // not reported (some phones, and JVM tests)
     val drawMa = -s.batteryCurrentMa
-    val text = if (s.charging) "🔋 ${s.batteryPct}% · charging ${s.batteryCurrentMa} mA"
-    else "🔋 ${s.batteryPct}% · −$drawMa mA"
+    val text = when {
+        s.batteryCurrentMa == Int.MIN_VALUE -> "🔋 ${s.batteryPct}%"
+        s.charging -> "🔋 ${s.batteryPct}% · charging ${s.batteryCurrentMa} mA"
+        else -> "🔋 ${s.batteryPct}% · −$drawMa mA"
+    }
     val color = when {
         s.batteryPct <= 15 -> Color(0xFFC62828)
         s.batteryPct <= 30 -> Color(0xFFEF6C00)

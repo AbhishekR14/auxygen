@@ -15,8 +15,8 @@ android {
         applicationId = "com.auxygen.dj"
         minSdk = 34
         targetSdk = 37
-        versionCode = 5
-        versionName = "0.3.1-phase2"
+        versionCode = 6
+        versionName = "0.3.2-phase2"
 
         ndk {
             // Pixel phones are arm64 only. Add x86_64 here if you ever want the emulator.

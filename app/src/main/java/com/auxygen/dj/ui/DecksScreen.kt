@@ -31,6 +31,11 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.draw.scale
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Switch
@@ -212,13 +217,14 @@ private fun DeckPanel(
             Text("${d + 1}", color = color, fontWeight = FontWeight.Bold, fontSize = 18.sp)
             Spacer(Modifier.width(6.dp))
             Column(Modifier.weight(1f)) {
-                Text(track?.track?.title ?: "Empty deck", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(track?.track?.title ?: "Empty deck", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.testTag("deck$d.title"))
                 Text(track?.track?.artist?.ifBlank { "—" } ?: "Load a track with LOAD or the list below", fontSize = 11.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             Column(horizontalAlignment = Alignment.End) {
                 Text(timeText(s.seconds) + "  −" + timeText(max(0.0, s.durationSeconds - s.seconds)),
-                    fontFamily = FontFamily.Monospace, fontSize = 12.sp)
+                    fontFamily = FontFamily.Monospace, fontSize = 12.sp, modifier = Modifier.testTag("deck$d.time"))
                 val pct = (s.tempoRate - 1f) * 100f
                 Text(
                     "%+.2f%%".format(pct) + "  ±${(settings.tempoRange[d] * 100).toInt()}" +
@@ -234,15 +240,15 @@ private fun DeckPanel(
         Spacer(Modifier.height(3.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
             PadButton("CUE", s.previewing || (track != null && !s.playing && abs(s.pos - s.cue) < 1.0), Color(0xFFFFA000),
-                Modifier.weight(1f).pointerInput(d) {
+                Modifier.weight(1f).testTag("deck$d.cue").pointerInput(d) {
                     detectTapGestures(onPress = {
                         a.cue(d, true)
                         tryAwaitRelease()
                         a.cue(d, false)
                     })
                 })
-            PadButton(if (s.playing) "❚❚" else "▶", s.playing, Color(0xFF43A047), Modifier.weight(1f).clickable { a.play(d) })
-            PadButton("⏮", false, Color.Gray, Modifier.weight(0.6f).combinedClickable(
+            PadButton(if (s.playing) "❚❚" else "▶", s.playing, Color(0xFF43A047), Modifier.weight(1f).testTag("deck$d.play").clickable { a.play(d) })
+            PadButton("⏮", false, Color.Gray, Modifier.weight(0.6f).testTag("deck$d.start").combinedClickable(
                 onClick = { a.toStart(d) },
                 onLongClick = { a.eject(d) },
             ))
@@ -461,17 +467,17 @@ private fun LibraryBrowser(ui: DecksUiState, a: DecksActions, modifier: Modifier
         if (tracks.isEmpty()) {
             Text("No tracks yet: add a folder in the Library tab.", fontSize = 12.sp, modifier = Modifier.padding(8.dp))
         }
-        LazyColumn(state = list, modifier = Modifier.fillMaxSize()) {
+        LazyColumn(state = list, modifier = Modifier.fillMaxSize().testTag("decks.list")) {
             itemsIndexed(tracks, key = { _, t -> t.uri }) { i, t ->
                 val selected = i == sel
                 Row(
-                    Modifier.fillMaxWidth()
+                    Modifier.fillMaxWidth().testTag("track.$i")
                         .background(if (selected) Color(0xFF263238) else Color.Transparent)
                         .clickable { a.select(i) }
                         .padding(horizontal = 4.dp, vertical = 1.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    LoadChip("◀ 1", DeckColors[0]) { a.select(i); a.load(0, t) }
+                    LoadChip("◀ 1", DeckColors[0], "track.$i.load0") { a.select(i); a.load(0, t) }
                     Spacer(Modifier.width(6.dp))
                     Text(t.title, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
                         fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal)
@@ -479,7 +485,7 @@ private fun LibraryBrowser(ui: DecksUiState, a: DecksActions, modifier: Modifier
                         color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Text(timeText(t.durationMs / 1000.0).substringBefore('.'), fontSize = 11.sp, fontFamily = FontFamily.Monospace)
                     Spacer(Modifier.width(6.dp))
-                    LoadChip("2 ▶", DeckColors[1]) { a.select(i); a.load(1, t) }
+                    LoadChip("2 ▶", DeckColors[1], "track.$i.load1") { a.select(i); a.load(1, t) }
                 }
             }
         }
@@ -487,8 +493,8 @@ private fun LibraryBrowser(ui: DecksUiState, a: DecksActions, modifier: Modifier
 }
 
 @Composable
-private fun LoadChip(label: String, color: Color, onClick: () -> Unit) =
-    Text(label, fontSize = 11.sp, color = color, modifier = Modifier.border(1.dp, color, RoundedCornerShape(4.dp))
+private fun LoadChip(label: String, color: Color, tag: String, onClick: () -> Unit) =
+    Text(label, fontSize = 11.sp, color = color, modifier = Modifier.testTag(tag).border(1.dp, color, RoundedCornerShape(4.dp))
         .clickable(onClick = onClick).padding(horizontal = 6.dp, vertical = 1.dp))
 
 // ---------------------------------------------------------------------------------------- settings
@@ -547,8 +553,12 @@ private fun SettingsDialog(s: DeckSettings, e: DecksActions, onDismiss: () -> Un
 
 @Composable
 private fun SwitchRow(label: String, on: Boolean, onChange: (Boolean) -> Unit) {
-    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+    // The whole row toggles, not just the small switch.
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp).toggleable(value = on, role = Role.Switch, onValueChange = onChange),
+    ) {
         Text(label, fontSize = 13.sp, modifier = Modifier.weight(1f))
-        Switch(checked = on, onCheckedChange = onChange, modifier = Modifier.size(width = 52.dp, height = 32.dp))
+        Switch(checked = on, onCheckedChange = null, modifier = Modifier.scale(0.8f))
     }
 }

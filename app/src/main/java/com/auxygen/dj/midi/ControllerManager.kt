@@ -36,7 +36,8 @@ data class MidiEntry(
  * so MIDI never crosses the JVM on its way to the engine.
  */
 class ControllerManager(context: Context) {
-    private val mm = context.getSystemService(MidiManager::class.java)
+    /** Null on devices without MIDI support (and in JVM tests): then there is simply no controller. */
+    private val mm: MidiManager? = context.getSystemService(MidiManager::class.java)
     private val main = Handler(Looper.getMainLooper())
     private var device: MidiDevice? = null
     var openName: String? = null
@@ -53,7 +54,7 @@ class ControllerManager(context: Context) {
     private fun notifyChanged() { _openFlow.value = openName; listeners.toList().forEach { it() } }
 
     fun list(): List<MidiEntry> =
-        mm.getDevicesForTransport(MidiManager.TRANSPORT_MIDI_BYTE_STREAM).map { i ->
+        (mm ?: return emptyList()).getDevicesForTransport(MidiManager.TRANSPORT_MIDI_BYTE_STREAM).map { i ->
             val p = i.properties
             MidiEntry(
                 id = i.id,
@@ -69,6 +70,7 @@ class ControllerManager(context: Context) {
 
     fun open(entry: MidiEntry, onResult: (Boolean) -> Unit) {
         close()
+        val mm = mm ?: return onResult(false)
         mm.openDevice(entry.info, { dev ->
             if (dev == null) {
                 DiagLog.log("MIDI open FAILED: ${entry.name}")
@@ -121,11 +123,11 @@ class ControllerManager(context: Context) {
             }
         }
         callback = cb
-        mm.registerDeviceCallback(MidiManager.TRANSPORT_MIDI_BYTE_STREAM, { r -> main.post(r) }, cb)
+        mm?.registerDeviceCallback(MidiManager.TRANSPORT_MIDI_BYTE_STREAM, { r -> main.post(r) }, cb)
     }
 
     fun unwatch() {
-        callback?.let { mm.unregisterDeviceCallback(it) }
+        callback?.let { mm?.unregisterDeviceCallback(it) }
         callback = null
     }
 }

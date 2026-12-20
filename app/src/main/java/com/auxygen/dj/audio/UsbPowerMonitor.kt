@@ -100,7 +100,9 @@ class UsbPowerMonitor(private val context: Context) {
             detachCount = detaches,
             attachCount = attaches,
             batteryPct = battery.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY),
-            batteryCurrentMa = battery.getIntProperty(BatteryManager.BATTERY_PROPERTY_CURRENT_NOW) / 1000,
+            // Int.MIN_VALUE means the phone doesn't report it; keep that marker rather than dividing it.
+            batteryCurrentMa = battery.getIntProperty(BatteryManager.BATTERY_PROPERTY_CURRENT_NOW)
+                .let { if (it == Int.MIN_VALUE) it else it / 1000 },
             charging = status == BatteryManager.BATTERY_STATUS_CHARGING || status == BatteryManager.BATTERY_STATUS_FULL,
         )
     }

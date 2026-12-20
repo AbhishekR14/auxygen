@@ -200,7 +200,8 @@ class DeckEngine(
     }
 
     private fun pauseAll() {
-        _state.value.decks.forEachIndexed { d, s ->
+        // Read the engine now: the polled state can be up to a poll interval old.
+        EngineBridge.engineState().decks.forEachIndexed { d, s ->
             if (s.playing) EngineBridge.deckCommand(EngineBridge.Cmd.PLAY, d)
         }
     }
