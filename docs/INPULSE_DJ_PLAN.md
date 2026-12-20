@@ -62,9 +62,18 @@ Decisions made while building, which the phone test should confirm:
   Host-tested against a simulated 150 ppm clock error: no underruns.
 - Unplugging the controller pauses the decks instead of moving the music to the phone speaker.
 
-Testing without the phone: `scripts/host_tests.sh` (engine, mixer, key lock, resampler, MIDI
-actions, no allocation in the audio callback) and `./gradlew testDebugUnitTest` (starter map, and the
-Decks screen rendered with Robolectric; screenshot in `app/build/screenshots/`).
+Testing without the phone (there is no Android emulator in the cloud sandbox):
+- `scripts/host_tests.sh`: the native engine on the PC: decks, mixer, key lock, resampler, MIDI
+  actions, and no allocation in the audio callback.
+- `./gradlew testDebugUnitTest`: the starter map, the Decks screen, and **`FullAppTest`**, which
+  runs the whole app under Robolectric: real activity, screens, view models, Room library, folder
+  scan through the Storage Access Framework, settings and controller routing. A `FakeEngine`
+  (`app/src/test/.../fake/`) replaces the native engine through `NativeApi`, and the phone has a
+  fake speaker and the Inpulse's USB sound card. It covers: adding a folder and seeing it on the
+  Decks tab; load, play, CUE, eject and search from the screen; browse, load and play from the
+  controller; unplugging and replugging the controller; settings; and every tab, including
+  Diagnostics. Screenshots of each step go to `app/build/screenshots/app-*.png`.
+- Still phone-only: real sound, USB MIDI and LEDs, and decoding real audio files.
 
 ---
 

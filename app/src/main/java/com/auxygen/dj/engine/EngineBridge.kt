@@ -2,9 +2,11 @@ package com.auxygen.dj.engine
 
 /** JNI facade over the native engine (see app/src/main/cpp/jni_bridge.cpp). */
 object EngineBridge {
-    init {
-        System.loadLibrary("auxygen")
-    }
+    @Volatile private var testApi: NativeApi? = null
+    private val api: NativeApi get() = testApi ?: Jni
+
+    /** Swaps in a fake engine; call before anything touches the engine (i.e. before the app starts). */
+    fun useForTests(fake: NativeApi?) { testApi = fake }
 
     const val SLOT_USB = 0
     const val SLOT_PHONE = 1
@@ -16,23 +18,23 @@ object EngineBridge {
     }
 
     fun openStream(slot: Int, deviceId: Int, req: ChannelRequest, sampleRate: Int, exclusive: Boolean): Int =
-        nativeOpenStream(slot, deviceId, req.code, sampleRate, exclusive)
+        api.openStream(slot, deviceId, req.code, sampleRate, exclusive)
 
-    fun closeStream(slot: Int) = nativeCloseStream(slot)
-    fun setToneMask(slot: Int, mask: Int) = nativeSetToneMask(slot, mask)
-    fun setLevel(slot: Int, level: Float) = nativeSetLevel(slot, level)
-    fun streamStats(slot: Int): StreamStats = StreamStats.from(nativeStreamStats(slot))
+    fun closeStream(slot: Int) = api.closeStream(slot)
+    fun setToneMask(slot: Int, mask: Int) = api.setToneMask(slot, mask)
+    fun setLevel(slot: Int, level: Float) = api.setLevel(slot, level)
+    fun streamStats(slot: Int): StreamStats = StreamStats.from(api.streamStats(slot))
 
     fun midiOpen(device: android.media.midi.MidiDevice, outPort: Int, inPort: Int): Int =
-        nativeMidiOpen(device, outPort, inPort)
+        api.midiOpen(device, outPort, inPort)
 
-    fun midiClose() = nativeMidiClose()
-    fun midiSend(vararg bytes: Int): Int = nativeMidiSend(ByteArray(bytes.size) { bytes[it].toByte() })
+    fun midiClose() = api.midiClose()
+    fun midiSend(vararg bytes: Int): Int = api.midiSend(ByteArray(bytes.size) { bytes[it].toByte() })
     /** Triples [timestamp, packed message, resolved control/value]; see MidiEvent.unpack. */
-    fun midiDrain(max: Int = 1024): LongArray = nativeMidiDrain(max)
-    fun mappingLoad(flat: IntArray) = nativeMappingLoad(flat)
-    fun midiCounters(): LongArray = nativeMidiCounters()
-    fun nowNanos(): Long = nativeNowNanos()
+    fun midiDrain(max: Int = 1024): LongArray = api.midiDrain(max)
+    fun mappingLoad(flat: IntArray) = api.mappingLoad(flat)
+    fun midiCounters(): LongArray = api.midiCounters()
+    fun nowNanos(): Long = api.nowNanos()
 
     // ------------------------------------------------------------ DJ engine (Phase 2)
 
@@ -68,32 +70,71 @@ object EngineBridge {
     }
 
     fun engineOpenMain(deviceId: Int, sampleRate: Int, channels: Int, exclusive: Boolean, bursts: Int): Int =
-        nativeEngineOpenMain(deviceId, sampleRate, channels, exclusive, bursts)
-    fun engineCloseMain() = nativeEngineCloseMain()
-    fun engineOpenSpeaker(deviceId: Int): Int = nativeEngineOpenSpeaker(deviceId)
-    fun engineCloseSpeaker() = nativeEngineCloseSpeaker()
-    fun engineSetRoute(toSpeaker: Boolean) = nativeEngineSetRoute(toSpeaker)
-    fun engineSetCueOffsetMs(ms: Float) = nativeEngineSetCueOffsetMs(ms)
-    fun engineStats(): EngineStats = EngineStats.from(nativeEngineStats())
-    fun setParam(id: Int, deck: Int, v: Float) = nativeSetParam(id, deck, v)
-    fun getParam(id: Int, deck: Int): Float = nativeGetParam(id, deck)
+        api.engineOpenMain(deviceId, sampleRate, channels, exclusive, bursts)
+    fun engineCloseMain() = api.engineCloseMain()
+    fun engineOpenSpeaker(deviceId: Int): Int = api.engineOpenSpeaker(deviceId)
+    fun engineCloseSpeaker() = api.engineCloseSpeaker()
+    fun engineSetRoute(toSpeaker: Boolean) = api.engineSetRoute(toSpeaker)
+    fun engineSetCueOffsetMs(ms: Float) = api.engineSetCueOffsetMs(ms)
+    fun engineStats(): EngineStats = EngineStats.from(api.engineStats())
+    fun setParam(id: Int, deck: Int, v: Float) = api.setParam(id, deck, v)
+    fun getParam(id: Int, deck: Int): Float = api.getParam(id, deck)
     fun deckCommand(type: Int, deck: Int, i: Int = 0, kind: Int = 0, d: Double = 0.0): Boolean =
-        nativeDeckCommand(type, deck, i, kind, d)
-    fun setActionTable(flat: IntArray) = nativeSetActionTable(flat)
+        api.deckCommand(type, deck, i, kind, d)
+    fun setActionTable(flat: IntArray) = api.setActionTable(flat)
 
     /** Blocking decode of an open file descriptor (still owned by the caller). Returns a handle or 0. */
     fun decode(slot: Int, fd: Int, offset: Long, length: Long, targetRate: Int): Long =
-        nativeDecode(slot, fd, offset, length, targetRate)
-    fun decodeProgress(slot: Int): Float = nativeDecodeProgress(slot)
-    fun decodeCancel(slot: Int) = nativeDecodeCancel(slot)
-    fun decodeError(slot: Int): Int = nativeDecodeError(slot)
-    fun trackInfo(handle: Long): LongArray = nativeTrackInfo(handle)
-    fun trackWave(handle: Long): ByteArray = nativeTrackWave(handle)
-    fun trackFree(handle: Long) = nativeTrackFree(handle)
+        api.decode(slot, fd, offset, length, targetRate)
+    fun decodeProgress(slot: Int): Float = api.decodeProgress(slot)
+    fun decodeCancel(slot: Int) = api.decodeCancel(slot)
+    fun decodeError(slot: Int): Int = api.decodeError(slot)
+    fun trackInfo(handle: Long): LongArray = api.trackInfo(handle)
+    fun trackWave(handle: Long): ByteArray = api.trackWave(handle)
+    fun trackFree(handle: Long) = api.trackFree(handle)
     /** Gives the track to the deck; the engine owns it afterwards. handle 0 ejects. */
-    fun deckLoad(deck: Int, handle: Long, id: Long): Boolean = nativeDeckLoad(deck, handle, id)
-    fun collectGarbage(): Int = nativeCollectGarbage()
-    fun engineState(): EngineState = EngineState.from(nativeEngineState())
+    fun deckLoad(deck: Int, handle: Long, id: Long): Boolean = api.deckLoad(deck, handle, id)
+    fun collectGarbage(): Int = api.collectGarbage()
+    fun engineState(): EngineState = EngineState.from(api.engineState())
+
+    /** The real engine. Loads libauxygen.so the first time it is touched. */
+    private object Jni : NativeApi {
+        init { System.loadLibrary("auxygen") }
+
+        override fun engineOpenMain(deviceId: Int, sampleRate: Int, channels: Int, exclusive: Boolean, bursts: Int): Int = nativeEngineOpenMain(deviceId, sampleRate, channels, exclusive, bursts)
+        override fun engineCloseMain() = nativeEngineCloseMain()
+        override fun engineOpenSpeaker(deviceId: Int): Int = nativeEngineOpenSpeaker(deviceId)
+        override fun engineCloseSpeaker() = nativeEngineCloseSpeaker()
+        override fun engineSetRoute(toSpeaker: Boolean) = nativeEngineSetRoute(toSpeaker)
+        override fun engineSetCueOffsetMs(ms: Float) = nativeEngineSetCueOffsetMs(ms)
+        override fun engineStats(): LongArray = nativeEngineStats()
+        override fun setParam(id: Int, deck: Int, v: Float) = nativeSetParam(id, deck, v)
+        override fun getParam(id: Int, deck: Int): Float = nativeGetParam(id, deck)
+        override fun deckCommand(type: Int, deck: Int, i: Int, kind: Int, d: Double): Boolean = nativeDeckCommand(type, deck, i, kind, d)
+        override fun setActionTable(flat: IntArray) = nativeSetActionTable(flat)
+        override fun decode(slot: Int, fd: Int, offset: Long, length: Long, targetRate: Int): Long = nativeDecode(slot, fd, offset, length, targetRate)
+        override fun decodeProgress(slot: Int): Float = nativeDecodeProgress(slot)
+        override fun decodeCancel(slot: Int) = nativeDecodeCancel(slot)
+        override fun decodeError(slot: Int): Int = nativeDecodeError(slot)
+        override fun trackInfo(handle: Long): LongArray = nativeTrackInfo(handle)
+        override fun trackWave(handle: Long): ByteArray = nativeTrackWave(handle)
+        override fun trackFree(handle: Long) = nativeTrackFree(handle)
+        override fun deckLoad(deck: Int, handle: Long, id: Long): Boolean = nativeDeckLoad(deck, handle, id)
+        override fun collectGarbage(): Int = nativeCollectGarbage()
+        override fun engineState(): DoubleArray = nativeEngineState()
+        override fun openStream(slot: Int, deviceId: Int, req: Int, sampleRate: Int, exclusive: Boolean): Int = nativeOpenStream(slot, deviceId, req, sampleRate, exclusive)
+        override fun closeStream(slot: Int) = nativeCloseStream(slot)
+        override fun setToneMask(slot: Int, mask: Int) = nativeSetToneMask(slot, mask)
+        override fun setLevel(slot: Int, level: Float) = nativeSetLevel(slot, level)
+        override fun streamStats(slot: Int): LongArray = nativeStreamStats(slot)
+        override fun midiOpen(device: android.media.midi.MidiDevice, outPort: Int, inPort: Int): Int = nativeMidiOpen(device, outPort, inPort)
+        override fun midiClose() = nativeMidiClose()
+        override fun midiSend(bytes: ByteArray): Int = nativeMidiSend(bytes)
+        override fun midiDrain(max: Int): LongArray = nativeMidiDrain(max)
+        override fun midiCounters(): LongArray = nativeMidiCounters()
+        override fun mappingLoad(flat: IntArray) = nativeMappingLoad(flat)
+        override fun nowNanos(): Long = nativeNowNanos()
+    }
 
     private external fun nativeEngineOpenMain(deviceId: Int, sampleRate: Int, channels: Int, exclusive: Boolean, bursts: Int): Int
     private external fun nativeEngineCloseMain()
@@ -129,6 +170,47 @@ object EngineBridge {
     private external fun nativeMidiCounters(): LongArray
     private external fun nativeMappingLoad(flat: IntArray)
     private external fun nativeNowNanos(): Long
+}
+
+/**
+ * Every call into native code. Production uses the JNI library; JVM tests (Robolectric) install a
+ * fake with [EngineBridge.useForTests] before the app starts, since the native library is built for
+ * the phone only.
+ */
+interface NativeApi {
+    fun engineOpenMain(deviceId: Int, sampleRate: Int, channels: Int, exclusive: Boolean, bursts: Int): Int
+    fun engineCloseMain()
+    fun engineOpenSpeaker(deviceId: Int): Int
+    fun engineCloseSpeaker()
+    fun engineSetRoute(toSpeaker: Boolean)
+    fun engineSetCueOffsetMs(ms: Float)
+    fun engineStats(): LongArray
+    fun setParam(id: Int, deck: Int, v: Float)
+    fun getParam(id: Int, deck: Int): Float
+    fun deckCommand(type: Int, deck: Int, i: Int, kind: Int, d: Double): Boolean
+    fun setActionTable(flat: IntArray)
+    fun decode(slot: Int, fd: Int, offset: Long, length: Long, targetRate: Int): Long
+    fun decodeProgress(slot: Int): Float
+    fun decodeCancel(slot: Int)
+    fun decodeError(slot: Int): Int
+    fun trackInfo(handle: Long): LongArray
+    fun trackWave(handle: Long): ByteArray
+    fun trackFree(handle: Long)
+    fun deckLoad(deck: Int, handle: Long, id: Long): Boolean
+    fun collectGarbage(): Int
+    fun engineState(): DoubleArray
+    fun openStream(slot: Int, deviceId: Int, req: Int, sampleRate: Int, exclusive: Boolean): Int
+    fun closeStream(slot: Int)
+    fun setToneMask(slot: Int, mask: Int)
+    fun setLevel(slot: Int, level: Float)
+    fun streamStats(slot: Int): LongArray
+    fun midiOpen(device: android.media.midi.MidiDevice, outPort: Int, inPort: Int): Int
+    fun midiClose()
+    fun midiSend(bytes: ByteArray): Int
+    fun midiDrain(max: Int): LongArray
+    fun midiCounters(): LongArray
+    fun mappingLoad(flat: IntArray)
+    fun nowNanos(): Long
 }
 
 /** Mirror of aux::StatIndex in Engine.h. Keep the order in sync. */

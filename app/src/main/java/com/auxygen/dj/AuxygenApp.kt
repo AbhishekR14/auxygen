@@ -14,7 +14,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 
 /** App-wide singletons. The controller connection lives here, not in any one screen. */
-class AuxygenApp : Application() {
+open class AuxygenApp : Application() {
     val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
     lateinit var controller: ControllerManager private set
