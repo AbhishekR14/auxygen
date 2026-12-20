@@ -29,7 +29,9 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -58,15 +60,16 @@ import androidx.lifecycle.viewModelScope
 import com.auxygen.dj.app
 import com.auxygen.dj.engine.DeckLive
 import com.auxygen.dj.engine.DeckSettings
-import com.auxygen.dj.engine.EngineBridge
 import com.auxygen.dj.engine.EngineState
 import com.auxygen.dj.engine.EngineStats
 import com.auxygen.dj.engine.LoadedTrack
 import com.auxygen.dj.library.TrackEntity
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -119,24 +122,29 @@ class DecksViewModel(app: Application) : AndroidViewModel(app), DecksActions {
     init {
         viewModelScope.launch { tracks.collect { engine.setBrowseList(it) } }
         viewModelScope.launch {
-            // Engine state ticks ~30 times a second; everything else rides along with it.
-            engine.state.collect { st ->
-                _ui.value = DecksUiState(
-                    engine = st,
-                    loaded = engine.loaded.value,
-                    loading = engine.loading.value,
-                    stats = engine.stats.value,
-                    settings = engine.settings.value,
-                    message = engine.message.value,
-                    audioStatus = engine.audioStatus.value,
-                    pfl = listOf(engine.param(EngineBridge.P.PFL, 0) > 0.5f, engine.param(EngineBridge.P.PFL, 1) > 0.5f),
-                    tracks = tracks.value,
-                    query = query.value,
-                    browseIndex = engine.browseIndex.value,
-                )
-            }
+            // Rebuild on a change in any input. The engine state alone is not enough: StateFlow skips
+            // equal values, so with both decks idle it never emits and the track list would never show.
+            val inputs: List<Flow<Any?>> = listOf(
+                engine.state, engine.loaded, engine.loading, engine.stats, engine.settings,
+                engine.message, engine.audioStatus, tracks, query, engine.browseIndex,
+            )
+            combine(inputs) { build() }.collect { _ui.value = it }
         }
     }
+
+    private fun build() = DecksUiState(
+        engine = engine.state.value,
+        loaded = engine.loaded.value,
+        loading = engine.loading.value,
+        stats = engine.stats.value,
+        settings = engine.settings.value,
+        message = engine.message.value,
+        audioStatus = engine.audioStatus.value,
+        pfl = engine.state.value.pfl,
+        tracks = tracks.value,
+        query = query.value,
+        browseIndex = engine.browseIndex.value,
+    )
 
     override fun play(deck: Int) { engine.play(deck) }
     override fun cue(deck: Int, down: Boolean) { engine.cue(deck, down) }
@@ -179,12 +187,12 @@ fun DecksContent(ui: DecksUiState, a: DecksActions, initialSettingsOpen: Boolean
                 TextButton(onClick = { a.clearMessage() }) { Text("OK", fontSize = 12.sp) }
             }
         }
-        Row(Modifier.fillMaxWidth().weight(0.58f)) {
+        Row(Modifier.fillMaxWidth().weight(0.55f)) {
             DeckPanel(0, st.decks[0], loaded[0], loading[0], settings, a, Modifier.weight(1f))
             MixerPanel(ui, a, onSettings = { showSettings = true }, modifier = Modifier.width(132.dp).fillMaxHeight())
             DeckPanel(1, st.decks[1], loaded[1], loading[1], settings, a, Modifier.weight(1f))
         }
-        LibraryBrowser(ui, a, Modifier.weight(0.42f))
+        LibraryBrowser(ui, a, Modifier.weight(0.45f))
     }
     if (showSettings) SettingsDialog(settings, a, onDismiss = { showSettings = false })
 }
@@ -428,10 +436,22 @@ private fun LibraryBrowser(ui: DecksUiState, a: DecksActions, modifier: Modifier
     }
     Column(modifier.padding(top = 2.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            OutlinedTextField(
+            // A plain text field: the Material one needs 56 dp and clips its text when squeezed.
+            BasicTextField(
                 value = ui.query, onValueChange = { a.setQuery(it) }, singleLine = true,
-                placeholder = { Text("Search", fontSize = 12.sp) }, textStyle = MaterialTheme.typography.bodySmall,
-                modifier = Modifier.weight(1f).height(48.dp),
+                textStyle = TextStyle(color = MaterialTheme.colorScheme.onSurface, fontSize = 13.sp),
+                cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                modifier = Modifier.weight(1f)
+                    .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(6.dp))
+                    .padding(horizontal = 10.dp, vertical = 7.dp),
+                decorationBox = { inner ->
+                    Box {
+                        if (ui.query.isEmpty()) {
+                            Text("Search title, artist, album", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        inner()
+                    }
+                },
             )
             Text(
                 "  ${tracks.size} tracks · BROWSER scrolls, push loads a free deck, LOAD 1/2 load a deck",

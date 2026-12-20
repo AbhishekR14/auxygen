@@ -272,6 +272,8 @@ data class EngineState(
     val cuePeak: Float = 0f,
     val limiterGain: Float = 1f,
     val midiActions: Long = 0,
+    /** Headphone cue buttons; filled in by DeckEngine from the engine params, not by native code. */
+    val pfl: List<Boolean> = listOf(false, false),
 ) {
     companion object {
         private const val F = 12

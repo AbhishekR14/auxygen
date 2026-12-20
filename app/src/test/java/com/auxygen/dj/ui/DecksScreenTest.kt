@@ -13,6 +13,7 @@ import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
@@ -132,11 +133,11 @@ class DecksScreenTest {
     @Test fun rendersBothDecksAndTheLibrary() {
         val rec = Recorder()
         setContent(state(), rec)
-        rule.onNodeWithText("Midnight Run").assertExists()
+        save("decks", rule.onRoot().captureToImage().asAndroidBitmap())
+        rule.onAllNodesWithText("Midnight Run").onFirst().assertExists()  // deck title (also in the list)
         rule.onNodeWithText("Low Tide (Extended Mix)", substring = false, useUnmergedTree = true)
         rule.onNodeWithText("+1.64%", substring = true).assertExists()
         rule.onNodeWithText("1:01.3", substring = true).assertExists()
-        save("decks", rule.onRoot().captureToImage().asAndroidBitmap())
     }
 
     @Test fun buttonsReachTheEngine() {

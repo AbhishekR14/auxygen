@@ -374,7 +374,9 @@ class DeckEngine(
     private suspend fun pollLoop() {
         var tick = 0
         while (scope.isActive) {
-            val st = EngineBridge.engineState()
+            val st = EngineBridge.engineState().copy(
+                pfl = listOf(param(EngineBridge.P.PFL, 0) > 0.5f, param(EngineBridge.P.PFL, 1) > 0.5f),
+            )
             _state.value = st
             EngineBridge.collectGarbage()
             if (tick % 15 == 0) {
