@@ -5,6 +5,9 @@ The full build plan is in [docs/INPULSE_DJ_PLAN.md](docs/INPULSE_DJ_PLAN.md).
 
 **Status: Phase 1b: MIDI mapping matched to the real MK2 layout, output picker, music library, full screen.** Long-press the title for diagnostics.
 
+**Spotify remote mode:** the **Spotify** tab lets the controller play, skip, seek and pick playlists in the
+Spotify app (Premium needed; no mixing). Setup and test steps: [docs/SPOTIFY.md](docs/SPOTIFY.md#spotify-remote-mode-built-in).
+
 ## Build
 
 You need JDK 17+ and the Android SDK with:
@@ -34,7 +37,7 @@ The controller uses the phone's only USB-C port, so deploy over Wi-Fi:
 
 ```sh
 ./scripts/host_tests.sh           # native MIDI parser + mapping resolver (g++)
-./gradlew testDebugUnitTest       # Kotlin unit tests (MIDI learn detection, mapping table)
+./gradlew testDebugUnitTest       # Kotlin unit tests (MIDI learn, mapping, Spotify remote mode, screens)
 ./scripts/virtual_inpulse.sh      # scripted mix on a virtual Inpulse 200 MK2, writes WAVs
 ```
 

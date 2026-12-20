@@ -1,6 +1,9 @@
 package com.auxygen.dj
 
 import android.app.Application
+import android.content.Intent
+import android.net.Uri
+import android.os.Build
 import com.auxygen.dj.audio.AudioDeviceFinder
 import com.auxygen.dj.audio.OutputSettings
 import com.auxygen.dj.audio.UsbPowerMonitor
@@ -9,9 +12,13 @@ import com.auxygen.dj.library.LibraryRepository
 import com.auxygen.dj.midi.ControllerManager
 import com.auxygen.dj.midi.MappingStore
 import com.auxygen.dj.midi.MidiHub
+import com.auxygen.dj.spotify.PrefsSpotifyStore
+import com.auxygen.dj.spotify.SpotifyRemote
+import com.auxygen.dj.spotify.UrlConnectionTransport
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 
 /** App-wide singletons. The controller connection lives here, not in any one screen. */
 class AuxygenApp : Application() {
@@ -25,6 +32,7 @@ class AuxygenApp : Application() {
     lateinit var library: LibraryRepository private set
     lateinit var outputs: OutputSettings private set
     lateinit var decks: DeckEngine private set
+    lateinit var spotify: SpotifyRemote private set
 
     override fun onCreate() {
         super.onCreate()
@@ -43,6 +51,24 @@ class AuxygenApp : Application() {
             onRemoved = {},
         )
         decks = DeckEngine(this, appScope, audioDevices, outputs, controller, mappings, midiHub).also { it.start() }
+        spotify = SpotifyRemote(
+            scope = appScope,
+            io = Dispatchers.IO,
+            http = UrlConnectionTransport(),
+            store = PrefsSpotifyStore(this),
+            decks = decks,
+            openUrl = { url -> startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) },
+            thisDeviceName = Build.MODEL,
+        ).also { it.start() }
+        // Remote mode: every resolved control goes to Spotify (the native engine ignores them then).
+        appScope.launch {
+            midiHub.events.collect { batch ->
+                if (!spotify.state.value.remoteMode) return@collect
+                val m = mappings.mapping.value
+                batch.forEach { e -> spotify.onResolved(m, e.control, e.value) }
+            }
+        }
+        appScope.launch { spotify.leds.collect { decks.remoteLeds = it } }
     }
 }
 

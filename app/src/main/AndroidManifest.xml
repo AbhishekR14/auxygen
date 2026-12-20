@@ -7,6 +7,13 @@
 
     <!-- Only for "Use all music on this phone"; picked folders need no permission. -->
     <uses-permission android:name="android.permission.READ_MEDIA_AUDIO" />
+    <!-- Spotify remote mode: Web API calls, and the sign-in redirect on 127.0.0.1. -->
+    <uses-permission android:name="android.permission.INTERNET" />
+
+    <queries>
+        <!-- "Open Spotify" on the Spotify tab -->
+        <package android:name="com.spotify.music" />
+    </queries>
 
     <application
         android:name=".AuxygenApp"

@@ -40,7 +40,7 @@ import com.auxygen.dj.app
 fun AppShell() {
     var showDiagnostics by rememberSaveable { mutableStateOf(false) }
     var tab by rememberSaveable { mutableIntStateOf(0) }
-    val tabs = listOf("Decks", "Library", "Output", "MIDI learn", "Mapping test")
+    val tabs = listOf("Decks", "Library", "Spotify", "Output", "MIDI learn", "Mapping test")
 
     // ViewModels live as long as the activity, so switching tabs keeps their state.
     val decks: DecksViewModel = viewModel()
@@ -49,6 +49,7 @@ fun AppShell() {
     val output: OutputViewModel = viewModel()
     val learn: MidiLearnViewModel = viewModel()
     val mapTest: MappingTestViewModel = viewModel()
+    val spotify: SpotifyViewModel = viewModel()
 
     BackHandler(enabled = showDiagnostics) { showDiagnostics = false }
 
@@ -74,6 +75,7 @@ fun AppShell() {
             )
             if (showDiagnostics) TextButton(onClick = { showDiagnostics = false }) { Text("Close") }
             Spacer(Modifier.weight(1f))
+            SpotifyChip()
             ControllerChip()
             Spacer(Modifier.width(8.dp))
             PowerChip()
@@ -88,13 +90,24 @@ fun AppShell() {
                 when (tab) {
                     0 -> DecksScreen(decks)
                     1 -> LibraryScreen(library)
-                    2 -> OutputScreen(output)
-                    3 -> MidiLearnScreen(learn)
-                    4 -> MappingTestScreen(mapTest)
+                    2 -> SpotifyScreen(spotify)
+                    3 -> OutputScreen(output)
+                    4 -> MidiLearnScreen(learn)
+                    5 -> MappingTestScreen(mapTest)
                 }
             }
         }
     }
+}
+
+/** Shown while the controller drives Spotify instead of the decks. */
+@Composable
+private fun SpotifyChip() {
+    val ctx = LocalContext.current
+    val s by ctx.app.spotify.state.collectAsStateWithLifecycle()
+    if (!s.remoteMode) return
+    Chip("♫ Spotify remote", Color(0xFF1DB954))
+    Spacer(Modifier.width(8.dp))
 }
 
 @Composable

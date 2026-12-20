@@ -12,6 +12,7 @@ import com.auxygen.dj.midi.LedAddr
 import com.auxygen.dj.midi.MappedControl
 import com.auxygen.dj.midi.MappingStore
 import com.auxygen.dj.midi.MidiHub
+import com.auxygen.dj.spotify.DeckLock
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -67,7 +68,7 @@ class DeckEngine(
     private val controller: ControllerManager,
     private val mappings: MappingStore,
     private val midiHub: MidiHub,
-) {
+) : DeckLock {
     private val _state = MutableStateFlow(EngineState())
     val state: StateFlow<EngineState> = _state
     private val _stats = MutableStateFlow(EngineStats())
@@ -101,6 +102,12 @@ class DeckEngine(
     private var speakerDeviceId = 0
     private var lastMainDisconnects = 0L
     private val ledCache = java.util.concurrent.ConcurrentHashMap<String, Int>()  // written by the poll thread
+
+    /** Spotify remote mode has the controller: decks paused and locked, sound card released. */
+    @Volatile var locked = false
+        private set
+    /** LEDs Spotify remote mode wants lit, by control id (see RemoteControls.leds). */
+    @Volatile var remoteLeds: Map<String, Boolean> = emptyMap()
 
     fun start() {
         applySettings(_settings.value)
@@ -205,10 +212,51 @@ class DeckEngine(
         }
     }
 
+    // ------------------------------------------------------------------ Spotify remote mode
+
+    /**
+     * Spotify takes over the controller. The decks stop and can't play (Spotify's developer
+     * policy forbids overlapping its audio with anything else), the engine ignores the controller,
+     * and the sound card is released so Android can play Spotify through the controller's outputs.
+     */
+    override fun lockDecks() {
+        if (locked) return
+        locked = true
+        pauseAll()
+        mappings.engineActionsEnabled = false
+        hold()
+        _audioStatus.value = "Spotify remote mode: the controller drives Spotify, decks are off"
+        DiagLog.log("Spotify remote mode on: decks locked")
+    }
+
+    override fun unlockDecks() {
+        if (!locked) return
+        locked = false
+        mappings.engineActionsEnabled = true
+        // Pads lit for shuffle/repeat would otherwise stay on.
+        val m = mappings.mapping.value
+        remoteLeds.keys.forEach { led(m.byId(it), false) }
+        remoteLeds = emptyMap()
+        release()
+        DiagLog.log("Spotify remote mode off: decks back")
+    }
+
     // ------------------------------------------------------------------ decks
 
-    fun play(deck: Int) = EngineBridge.deckCommand(EngineBridge.Cmd.PLAY, deck)
-    fun cue(deck: Int, down: Boolean) = EngineBridge.deckCommand(if (down) EngineBridge.Cmd.CUE_DOWN else EngineBridge.Cmd.CUE_UP, deck)
+    fun play(deck: Int): Boolean {
+        if (locked) return lockedMessage()
+        return EngineBridge.deckCommand(EngineBridge.Cmd.PLAY, deck)
+    }
+
+    private fun lockedMessage(): Boolean {
+        _message.value = "Spotify remote mode is on. Turn it off on the Spotify tab to use the decks."
+        return false
+    }
+
+    fun cue(deck: Int, down: Boolean): Boolean {
+        if (locked) return lockedMessage()
+        return EngineBridge.deckCommand(if (down) EngineBridge.Cmd.CUE_DOWN else EngineBridge.Cmd.CUE_UP, deck)
+    }
     fun toStart(deck: Int) = EngineBridge.deckCommand(EngineBridge.Cmd.TO_START, deck)
     fun seek(deck: Int, fraction: Double) = EngineBridge.deckCommand(EngineBridge.Cmd.SEEK, deck, d = fraction)
     fun setParam(id: Int, deck: Int, v: Float) = EngineBridge.setParam(id, deck, v)
@@ -358,7 +406,7 @@ class DeckEngine(
     }
 
     private fun onMidi(control: Int, value: Int) {
-        if (control < 0) return
+        if (control < 0 || locked) return  // remote mode: AuxygenApp hands the controller to Spotify
         val id = mappings.mapping.value.controls.getOrNull(control)?.id ?: return
         when (id) {
             "mixer.browse.turn" -> browse(value)
@@ -394,6 +442,10 @@ class DeckEngine(
 
     private fun updateLeds(st: EngineState, tick: Int) {
         val m = mappings.mapping.value
+        if (locked) {
+            remoteLeds.forEach { (id, on) -> led(m.byId(id), on) }
+            return
+        }
         val blink = (tick / 8) % 2 == 0  // ~2 Hz
         for (d in 0..1) {
             val p = if (d == 0) "deckA" else "deckB"

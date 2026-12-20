@@ -39,10 +39,20 @@ class MappingStore(private val context: Context) {
         DiagLog.log("Mapping loaded ($source): ${_mapping.value.controls.size} controls")
     }
 
+    /**
+     * false while Spotify remote mode has the controller: the native engine then ignores every
+     * control (the MIDI still reaches Kotlin through MidiHub). Survives mapping changes.
+     */
+    var engineActionsEnabled: Boolean = true
+        set(v) {
+            field = v
+            EngineBridge.setActionTable(if (v) EngineActions.table(_mapping.value) else IntArray(0))
+        }
+
     fun set(m: ControllerMapping, persist: Boolean = true) {
         _mapping.value = m
         EngineBridge.mappingLoad(m.toFlat())
-        EngineBridge.setActionTable(EngineActions.table(m))
+        EngineBridge.setActionTable(if (engineActionsEnabled) EngineActions.table(m) else IntArray(0))
         if (persist) {
             file.parentFile?.mkdirs()
             file.writeText(m.toJson())
