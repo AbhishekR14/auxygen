@@ -80,6 +80,7 @@ dependencies {
     // android.jar stubs org.json; the real one is needed for JVM unit tests.
     testImplementation(libs.org.json)
     testImplementation(libs.robolectric)
+    testImplementation(libs.kotlinx.coroutines.test)
     testImplementation(platform(libs.compose.bom))
     testImplementation(libs.compose.ui.test.junit4)
     debugImplementation(libs.compose.ui.test.manifest)

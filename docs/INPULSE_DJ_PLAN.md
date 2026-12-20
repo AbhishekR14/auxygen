@@ -12,7 +12,9 @@ You are building a personal Android DJ app. It controls two decks from a **Hercu
 - djay for Android can send audio out of the Inpulse 200, but it has no mapping for this controller and no MIDI-learn feature. That's why we're building our own app.
 - Pixels have handled 4-channel DJ controllers with headphone cue (Pixel 7a + DDJ-FLX2 in djay). Android 17 adds compatibility tests for 4-channel USB audio. **This exact controller + phone combination is not confirmed yet. Phase 0 checks it.**
 - The phone has no headphone jack, and the controller will take the only USB-C port. So **all deploys use wireless ADB** (`adb pair` / `adb connect`), never a cable.
-- Music source: **local audio files only** (MP3/AAC/FLAC/WAV). Don't integrate any streaming service.
+- Music source: **local audio files only** (MP3/AAC/FLAC/WAV) for the decks. Streaming services can't be mixed
+  (see [SPOTIFY.md](SPOTIFY.md)). Exception, added Dec 2026 on request: **Spotify remote mode**, where the
+  controller drives the Spotify app and the decks are locked while it's on.
 
 ### 0.1 Learned on the real phone (Phase 0 report, 2026-12)
 

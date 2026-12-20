@@ -2,6 +2,8 @@
 
 Checked December 2026. **Short answer: not for mixing.** Spotify does not let a third-party app
 like Auxygen get the audio it would need. That is a policy and technical limit, not a missing feature.
+What Auxygen *can* do is control Spotify from the Inpulse:
+[Spotify remote mode](#spotify-remote-mode-built-in).
 
 ## Why not
 
@@ -26,17 +28,97 @@ So if you want to mix Spotify tracks on the Inpulse 200 MK2 today:
 **djay (Android) + Spotify Premium + the Inpulse 200 MK2**. djay supports Hercules controllers. Check
 that the MK2 is on djay's supported-controller list first.
 
-## What Auxygen could still do (legitimately)
+## Spotify remote mode (built in)
 
-A **"Spotify remote" mode** through the App Remote SDK. The controller's PLAY, CUE, jog and BROWSER
-would control the Spotify app: play/pause, skip, seek, pick a playlist. It would be a party
-jukebox, not a mix. Spotify's audio would play on its own, and the decks couldn't play at the same
-time without overlapping (which the policy forbids). It needs a Spotify developer app (client ID)
-registered to your account and Premium. It also goes against the plan's "local files only" rule, so it
-would need a plan change first.
+The **Spotify** tab turns the Inpulse into a remote for the Spotify app. Spotify plays the music
+itself; Auxygen only sends commands through the Web API. That is allowed, because nothing is mixed:
+while remote mode is on, **the decks are paused and locked**, the engine ignores the controller,
+and Auxygen releases the sound card so Android can play Spotify through the controller's outputs.
 
-For mixing in Auxygen, use local files (MP3/AAC/FLAC/WAV) from a store that sells DRM-free downloads
-(Beatport, Bandcamp, Juno, iTunes).
+![Spotify tab](img/spotify-remote.png)
+
+*(Rendered in a JVM test with made-up data, not a phone screenshot.)*
+
+### Controller layout in remote mode
+
+| Control | Does |
+|---|---|
+| PLAY (either deck) | Play / pause |
+| CUE | Back to the start of the track; press again within 3 s for the previous track |
+| SHIFT + CUE | Back to the start |
+| SYNC | Next track |
+| Jog wheel (top or side) | Seek, about 20 s per turn. Sent once the wheel stops, not on every tick |
+| SHIFT + jog | Seek fast, about 2:40 per turn |
+| BROWSER turn / SHIFT + turn | Move through your playlists / jump 10 |
+| BROWSER push, LOAD | Play the highlighted playlist |
+| Pad 1 / Pad 2 (hot cue mode) | Shuffle / repeat (off → playlist → track). Their LEDs show the state |
+| Pad 3 / Pad 4 | Back / forward 10 s |
+| Channel fader (either) | Spotify volume (sent at most every 200 ms) |
+| PLAY LEDs | Lit while Spotify plays |
+| Crossfader, EQ, FILTER, GAIN, TEMPO, headphone buttons | Nothing (no mixing) |
+
+### One-time setup
+
+You need **Spotify Premium**. Spotify's API refuses playback commands from free accounts.
+
+1. On a computer, open the [Spotify developer dashboard](https://developer.spotify.com/dashboard) and
+   **Create app**. Tick **Web API**.
+2. Add the Redirect URI **`http://127.0.0.1:8898/callback`**, exactly like that. Spotify no longer
+   accepts `localhost` or custom app schemes, only loopback IPs or HTTPS. Auxygen catches the
+   redirect with a small listener on the phone itself.
+3. **User Management**: add the email of the Spotify account you'll use. A personal app allows 5
+   users, and the app owner's account needs Premium.
+4. Copy the app's **Client ID**. There's no secret: Auxygen signs in with PKCE.
+5. In Auxygen: **Spotify tab → paste the Client ID → Connect Spotify**. The browser opens, you approve,
+   then tap **Back to Auxygen**.
+
+### Test it on the phone (about 5 minutes)
+
+1. Open the Spotify app once so the phone shows up as a Spotify Connect device. Then go back to Auxygen.
+2. **Spotify tab**: your name, *Premium*, your playlists, and **Pixel … · Smartphone** under *Plays on*.
+3. Tap a playlist: it plays on the phone. ⇄, ⏮, ❚❚, ⏭, ↻ and the volume slider all work from the screen.
+4. Turn on **Controller → Spotify**. The top bar shows **♫ Spotify remote**, and the Decks tab says
+   remote mode is on when you press its play buttons.
+5. With the controller plugged in, Spotify should come out of the **controller's RCA outputs**. If it
+   comes out of the phone speaker, unplug and re-plug the controller, or pick the USB output in
+   Android's media output switcher.
+6. Go through the table above: PLAY, CUE, SYNC, jog, BROWSER + push, pads 1–4, channel fader.
+7. Turn remote mode **off**: the decks work again and the pads go dark.
+
+If something fails, the tab shows why: *Premium is needed*, *No active Spotify device* (open Spotify,
+or tap **Play here** on a device), or *asked us to slow down* (Spotify's rate limit; Auxygen waits as told).
+
+### How it's built
+
+| File | What |
+|---|---|
+| `spotify/SpotifyAuth.kt` | PKCE sign-in, token exchange and refresh |
+| `spotify/LoopbackReceiver.kt` | Catches the `127.0.0.1` redirect |
+| `spotify/SpotifyApi.kt` | The Web API calls (player, devices, playlists, me) |
+| `spotify/RemoteControls.kt` | Controller → command table, LEDs |
+| `spotify/SpotifyRemote.kt` | State, polling, jog/fader throttling, errors, remote-mode lock |
+| `engine/DeckEngine.kt` | `lockDecks()` / `unlockDecks()`: pause, lock, release the sound card |
+| `ui/SpotifyScreen.kt` | The tab |
+
+Tests (`./gradlew testDebugUnitTest`) run without a phone, controller or Spotify account:
+
+- **`SpotifyRemoteTest`**: a virtual Inpulse drives remote mode against an in-memory Spotify (`FakeSpotify`).
+  It sends the starter map's control indices and values, exactly what the app's MIDI layer delivers.
+  It covers:
+  - sign-in through a real loopback redirect
+  - every control in the table above, including one seek per jog burst and throttled volume
+  - mixer controls sending nothing
+  - Premium, no-device and rate-limit errors
+  - token refresh, sign-out, and the deck lock
+- **`SpotifyClientTest`**:
+  - PKCE against the RFC 7636 example
+  - the exact requests sent
+  - the old and the 2026 playlist JSON shapes
+  - the real HTTP transport and the loopback listener on real sockets
+- **`SpotifyScreenTest`**: renders the tab and checks its buttons.
+
+What the tests can't cover: the real Spotify service (it needs your account and Client ID) and where
+Android routes Spotify's audio. Check those on the phone with the steps above.
 
 ## Testing without the controller
 
